@@ -3,6 +3,9 @@
 Eine einzelne HTML-Datei (`index.html`), die im Browser läuft. Keine Installation, keine Uploads: die Audiodatei bleibt lokal.
 
 ## Was es kann
+- **Was heraussticht:** erkennt live und für den ganzen Song einzelne Klänge (Kick, Bass, Snare/Clap, Hi-Hat/Becken, Melodie/Stimme/Flächen) und zeigt, welcher gerade am auffälligsten ist. Kick über Tiefen-Onset plus Anschlag-Klick, Snare über rauschhafte Hochmitten (spektrale Flachheit), Hi-Hat über Onsets über 6 kHz, Bass und Melodie über ihren Grundpegel und ihre Tonalität. Im Demo-Groove: Kick 90 % Trefferquote / 92 % Präzision, Snare 100 % / 87 %, Hi-Hat 79 % / 97 %, Zeitfehler im Median 5 ms
+- **Bühne:** jeder Klang hat seinen eigenen Effekt (Kick: Kern und Druckwellen, Snare: Blitz und Strahlen, Hi-Hats: Funken, Bass: Hügel am Boden, Melodie: Band in der Farbe des Leittons)
+- **Spuren** in der Songübersicht für Kick, Snare und Hi-Hat plus Streifen mit dem jeweils auffälligsten Klang
 - **Live-Visualisierung:** Spektrum als Balken (log. Frequenzachse, Peak-Kappen), Kreis-Ansicht mit Wellenform-Ring, stabiles Oszilloskop
 - **Spektrogramm** (30 Hz – 16 kHz, logarithmisch) und **Stereobild** (Goniometer, Korrelation, Breite)
 - **Songübersicht** mit farbcodierter Wellenform (Bässe/Mitten/Höhen), Beat-Raster und Taktanfängen; Klicken zum Springen
@@ -16,7 +19,7 @@ Eine einzelne HTML-Datei (`index.html`), die im Browser läuft. Keine Installati
 ## Starten
 `index.html` im Browser öffnen (Chrome, Edge, Firefox, Safari). Für das Mikrofon die Seite über `http://localhost` oder HTTPS öffnen, z. B. `python3 -m http.server` und dann http://localhost:8000.
 
-Tastatur: Leertaste Play/Pause · ←/→ 5 s springen · 1/2/3 Ansicht wechseln
+Tastatur: Leertaste Play/Pause · ←/→ 5 s springen · 1–4 Ansicht wechseln
 
 ## Spotify analysieren
 Spotify-Audio ist DRM-geschützt, und die Spotify-API liefert seit Ende 2024 für neue Apps keine BPM/Tonart-Daten mehr. Klangbild hört deshalb einfach den Ton mit:
