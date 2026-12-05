@@ -220,7 +220,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font:inherit}
       <div class="chroma" id="chroma"></div>
     </div>
   </section>
-  <footer><kbd>Leertaste</kbd> Play/Pause · <kbd>←</kbd> <kbd>→</kbd> 5 s springen · <kbd>1</kbd>–<kbd>7</kbd> Ansicht wechseln · <kbd>F</kbd> oder Doppelklick Vollbild</footer>
+  <footer><kbd>Leertaste</kbd> Play/Pause · <kbd>←</kbd> <kbd>→</kbd> 5 s springen · <kbd>1</kbd>–<kbd>7</kbd> Ansicht wechseln · <kbd>F</kbd> oder Doppelklick Vollbild · <kbd>T</kbd> Trennung an/aus · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>4</kbd> Bestandteil solo · Einstellungen werden gemerkt</footer>
 </main>
 
 <script>
@@ -242,11 +242,16 @@ function plan(n){
   for(let i=0;i<n/2;i++){co[i]=Math.cos(2*Math.PI*i/n);si[i]=-Math.sin(2*Math.PI*i/n)}
   for(let i=0;i<n;i++)win[i]=0.5-0.5*Math.cos(2*Math.PI*i/(n-1));
   const re=new Float32Array(n),im=new Float32Array(n),mag=new Float32Array(n/2);
+  const core=()=>{for(let size=2;size<=n;size<<=1){const h=size>>1,step=n/size;
+      for(let i=0;i<n;i+=size)for(let j=0,k=0;j<h;j++,k+=step){const a=i+j,b=a+h,tr=re[b]*co[k]-im[b]*si[k],ti=re[b]*si[k]+im[b]*co[k];re[b]=re[a]-tr;im[b]=im[a]-ti;re[a]+=tr;im[a]+=ti}}};
   return {mag,run(src,off){
     for(let i=0;i<n;i++){const k=off+i,j=rev[i];re[j]=(k<src.length?src[k]:0)*win[i];im[j]=0}
-    for(let size=2;size<=n;size<<=1){const h=size>>1,step=n/size;
-      for(let i=0;i<n;i+=size)for(let j=0,k=0;j<h;j++,k+=step){const a=i+j,b=a+h,tr=re[b]*co[k]-im[b]*si[k],ti=re[b]*si[k]+im[b]*co[k];re[b]=re[a]-tr;im[b]=im[a]-ti;re[a]+=tr;im[a]+=ti}}
-    for(let i=0;i<n/2;i++)mag[i]=Math.hypot(re[i],im[i]);return mag}};
+    core();for(let i=0;i<n/2;i++)mag[i]=Math.sqrt(re[i]*re[i]+im[i]*im[i]);return mag},
+    // zwei reelle Frames in einer komplexen FFT (doppelt so schnell): Betragsspektren nach ma und mb
+    run2(src,oa,ob,ma,mb){const L=src.length;
+      for(let i=0;i<n;i++){const ka=oa+i,kb=ob+i,j=rev[i];re[j]=(ka<L?src[ka]:0)*win[i];im[j]=(kb<L?src[kb]:0)*win[i]}
+      core();ma[0]=Math.abs(re[0]);mb[0]=Math.abs(im[0]);
+      for(let k=1;k<n/2;k++){const q=n-k,ar=re[k],ai=im[k],br=re[q],bi=im[q],xr=(ar+br)/2,xi=(ai-bi)/2,yr=(ai+bi)/2,yi=(br-ar)/2;ma[k]=Math.sqrt(xr*xr+xi*xi);mb[k]=Math.sqrt(yr*yr+yi*yi)}}};
 }
 
 // ---------- Klangelemente: was sticht gerade heraus? ----------
@@ -345,14 +350,17 @@ class StemDSP{
     this.aw=new Float32Array(B);for(let k=0;k<B;k++){const f=k*sr/N,f2=f*f;this.aw[k]=f2*f2/(f2*f2+2085136)*(1+1.512*f2/(f2+2250000));this.wb[k]=1-ramp(f,140,280);this.wv[k]=ramp(f,150,260)*(1-ramp(f,7000,11000))}
     this.RB=8*Math.ceil(4*sr/hop)+L+2;this.hist=new Float32Array(B*this.RB);this.sw=0;this.P=0;this.pers=[[1,4],[2,3],[4,2]];this.setBar(o.bar||0);this.reset();this.latency=(N-hop)+L*hop+hop;}
   // Taktlänge in Sekunden: die Begleitung wiederholt sich jeden Takt, Gesang und Neues nicht (0 = aus)
+  // Kick-Zeitpunkte aus der Analyse (sortiert, gleiche Zeitbasis wie t0): Tiefen kurz nach einer Kick gehören zu den Drums, sonst zum Bass
+  setKicks(k){this.kicks=k&&k.length?k:null}
   setBar(sec){const P=Math.round(sec*this.sr/this.hop);this.P=P>4&&8*P+this.L+1<=this.RB?P:0}
-  reset(){this.sw=0;this.h0=0;this.hist.fill(0);this.inL.fill(0);this.inR.fill(0);this.fill=0;this.mag.fill(0);this.lr.fill(0);this.li.fill(0);this.rr.fill(0);this.ri.fill(0);this.nfr=0;this.olaL.fill(0);this.olaR.fill(0);
+  reset(){this.tEnd=null;this.sw=0;this.h0=0;this.hist.fill(0);this.inL.fill(0);this.inR.fill(0);this.fill=0;this.mag.fill(0);this.lr.fill(0);this.li.fill(0);this.rr.fill(0);this.ri.fill(0);this.nfr=0;this.olaL.fill(0);this.olaR.fill(0);
     this.qL.fill(0);this.qR.fill(0);this.qr=0;this.qw=this.hop;this.lv.fill(0)}
   fft(re,im){const N=this.N,rev=this.rev;for(let i=0;i<N;i++){const j=rev[i];if(j>i){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
     for(let size=2;size<=N;size<<=1){const h=size>>1,step=N/size;for(let i=0;i<N;i+=size)for(let j=0,k=0;j<h;j++,k+=step){const a=i+j,b=a+h,c=this.co[k],s=this.si[k],tr=re[b]*c-im[b]*s,ti=re[b]*s+im[b]*c;re[b]=re[a]-tr;im[b]=im[a]-ti;re[a]+=tr;im[a]+=ti}}}
   med(n){const m=this.md;for(let i=1;i<n;i++){const v=m[i];let j=i;while(j>0&&m[j-1]>v){m[j]=m[j-1];j--}m[j]=v}return m[n>>1]}
   // n Samples hinein (l, r), n Samples heraus (ol, or)
-  run(l,r,ol,or,n){for(let i=0;i<n;i++){this.pL[this.fill]=l[i];this.pR[this.fill]=r[i];if(++this.fill===this.hop){this.fill=0;this.frame()}
+  // t0 = Zeit des ersten Samples (für die Kick-Zeitpunkte), optional
+  run(l,r,ol,or,n,t0){for(let i=0;i<n;i++){this.pL[this.fill]=l[i];this.pR[this.fill]=r[i];if(++this.fill===this.hop){this.fill=0;if(t0!=null)this.tEnd=t0+(i+1)/this.sr;this.frame()}
       const q=this.qr;ol[i]=this.qL[q];or[i]=this.qR[q];this.qr=(q+1)%this.Q}}
   frame(){const N=this.N,hop=this.hop,B=this.B,R=this.R,zr=this.zr,zi=this.zi,w=this.win;
     this.inL.copyWithin(0,hop);this.inR.copyWithin(0,hop);this.inL.set(this.pL,N-hop);this.inR.set(this.pR,N-hop);
@@ -364,6 +372,8 @@ class StemDSP{
     if(sm>1e-9){const r=sd/sm;this.sw=this.nfr<20?r:this.sw*0.996+r*0.004}
     this.nfr++;if(this.nfr>this.L)this.process(this.nfr-1-this.L);else if(this.synth)this.emit()}
   process(t){const N=this.N,B=this.B,R=this.R,F=this.F,s=(t%R)*B,mag=this.mag,md=this.md,g=this.g,e=this.e,zr=this.zr,zi=this.zi,syn=this.synth;e.fill(0);
+    let kw=-1;if(this.kicks&&this.tEnd!=null){const tc=this.tEnd-(this.L*this.hop+N/2)/this.sr+N/2/this.sr*(this.klead??1),K=this.kicks;let lo=0,hi=K.length-1,j=-1;while(lo<=hi){const m=(lo+hi)>>1;if(K[m]<=tc){j=m;lo=m+1}else hi=m-1}
+      kw=j>=0&&tc-K[j]<(this.kmax??0.3)?Math.exp(-(tc-K[j])/(this.ktau??0.09)):0}
     const cw=this.cw;
     for(let k=0;k<B;k++){const Lr=this.lr[s+k],Li=this.li[s+k],Rr=this.rr[s+k],Ri=this.ri[s+k],pl=Lr*Lr+Li*Li,pr=Rr*Rr+Ri*Ri,ml=Math.sqrt(pl*pr);
       const psi=2*ml/(pl+pr+1e-20),cs=ml>0?(Lr*Rr+Li*Ri)/ml:0,c=psi*Math.max(0,cs);cw[k]=c*c*c*c*c*c*c*c}
@@ -371,7 +381,9 @@ class StemDSP{
       for(let j=0;j<R;j++)md[j]=mag[j*B+k];const H=this.med(R);
       // im Bassbereich schmaler Frequenz-Median (±Fb Bins): sonst klingt die Kick als gehaltener Ton in den Bass hinein
       const Fk=this.wb[k]>0.5?this.Fb:F,a=Math.max(0,k-Fk),b=Math.min(B-1,k+Fk);for(let j=a;j<=b;j++)md[j-a]=mag[s+j];const P=this.med(b-a+1);
-      const P2=P*P,H2=H*H,mp=P2/(P2+H2+1e-24),mh=1-mp;
+      const P2=P*P,H2=H*H;let mp=P2/(P2+H2+1e-24);
+      if(kw>=0&&this.wb[k]>0){const low=kw>0?Math.max(mp,kw):(this.kfree??0.3)*mp;mp+=this.wb[k]*(low-mp)}
+      const mh=1-mp;
       let c=k>0&&k<B-1?(cw[k-1]+2*cw[k]+cw[k+1])/4:cw[k];
       // Wiederholung: Median desselben Bins vor 0–4 Takten = Modell der Begleitung; was darüber hinausgeht, ist neu (Gesang, Lead)
       // Perioden 1, 2 und 4 Takte (Loops und Akkordfolgen); wiederholt sich der Bin in irgendeiner davon, gilt er als Begleitung
@@ -391,33 +403,37 @@ class StemDSP{
     for(let i=0;i<N;i++){this.olaL[i]+=zr[i]*sc*w[i];this.olaR[i]+=-zi[i]*sc*w[i]}
     this.emit()}
   // ganze Datei ohne Rückwandlung: Energie je Stem und Frame (für die Spuren)
-  analyzeAll(l,r){const hop=this.hop,n=Math.floor(l.length/hop),out=new Float32Array(n*4);let o=0;
-    for(let f=0;f<n;f++){this.pL.set(l.subarray(f*hop,f*hop+hop));this.pR.set(r.subarray(f*hop,f*hop+hop));this.frame();if(this.nfr>this.L){out.set(this.e,o);o+=4}}return out.subarray(0,o)}
+  analyzeAll(l,r){this.tA=this.tA||0;const hop=this.hop,n=Math.floor(l.length/hop),out=new Float32Array(n*4);let o=0;
+    for(let f=0;f<n;f++){this.tEnd=this.tA+(f+1)*hop/this.sr;this.pL.set(l.subarray(f*hop,f*hop+hop));this.pR.set(r.subarray(f*hop,f*hop+hop));this.frame();if(this.nfr>this.L){out.set(this.e,o);o+=4}}this.tA+=n*hop/this.sr;return out.subarray(0,o)}
   emit(){const hop=this.hop,Q=this.Q;for(let i=0;i<hop;i++){const q=this.qw;this.qL[q]=this.olaL[i];this.qR[q]=this.olaR[i];this.qw=(q+1)%Q}
     this.olaL.copyWithin(0,hop);this.olaR.copyWithin(0,hop);this.olaL.fill(0,this.N-hop);this.olaR.fill(0,this.N-hop)}
 }
 
+const PREF=(()=>{try{return JSON.parse(localStorage.getItem('klangbild')||'{}')||{}}catch(_){return{}}})();
+function savePref(k,v){PREF[k]=v;try{localStorage.setItem('klangbild',JSON.stringify(PREF))}catch(_){}}
 const STEMS=[{id:'drums',name:'Drums',col:'#ff6a4d'},{id:'bass',name:'Bass',col:'#ffa07a'},{id:'voc',name:'Gesang / Lead',col:'#b69cff'},{id:'rest',name:'Melodie / Rest',col:'#ffe2a6'}];
 const ST={bar:0,on:false,node:null,dsp:null,kind:'',lat:0,lv:new Float32Array(4),vol:[1,1,1,1],mute:[0,0,0,0],solo:[0,0,0,0],lanes:null,mono:false};
 function stemGains(){const anyS=ST.solo.some(x=>x);return ST.vol.map((v,i)=>(anyS?ST.solo[i]:!ST.mute[i])?v:0)}
 function stemSend(){const g=stemGains();if(ST.kind==='worklet')ST.node.port.postMessage({g,bar:ST.bar});else if(ST.dsp){ST.dsp.g=g;ST.dsp.setBar(ST.bar)}}
 function stemReset(){if(ST.kind==='worklet')ST.node.port.postMessage({reset:1});else if(ST.dsp)ST.dsp.reset()}
+// Kick-Zeitpunkte des Songs in Kontext-Zeit an die Trennung geben (bei jedem Start neu, weil sich der Bezug ändert)
+function stemKicks(){if(!ST.node)return;const A=S.A,k=A&&S.playing?Float64Array.from(A.hits[0],h=>S.startAt+h[0]):null;if(ST.kind==='worklet')ST.node.port.postMessage({kicks:k});else if(ST.dsp)ST.dsp.setKicks(k)}
 // Echtzeit-Trennung: AudioWorklet (eigener Audio-Thread), sonst ScriptProcessor als Rückfall
 async function stemNode(){if(ST.node)return ST.node;const c=ensureCtx(),o={N:c.sampleRate>60000?8192:4096,L:10,F:c.sampleRate>60000?24:12,Fb:c.sampleRate>60000?6:3,sr:c.sampleRate};
   try{if(!c.audioWorklet)throw 0;
-    const code=StemDSP.toString()+"\nconst Z=new Float32Array(128);class P extends AudioWorkletProcessor{constructor(op){super();this.d=new StemDSP(op.processorOptions);this.t=0;this.port.onmessage=e=>{if(e.data.g)this.d.g=e.data.g;if(e.data.bar!=null)this.d.setBar(e.data.bar);if(e.data.reset)this.d.reset()}}process(i,o){const a=i[0],b=o[0],n=b[0].length,l=a&&a[0]?a[0]:Z,r=a&&a[1]?a[1]:l;this.d.run(l,r,b[0],b[1]||b[0],n);if((this.t+=n)>=1024){this.t=0;this.port.postMessage(this.d.lv)}return true}}registerProcessor('klangbild-stems',P)";
+    const code=StemDSP.toString()+"\nconst Z=new Float32Array(128);class P extends AudioWorkletProcessor{constructor(op){super();this.d=new StemDSP(op.processorOptions);this.t=0;this.port.onmessage=e=>{if(e.data.g)this.d.g=e.data.g;if(e.data.bar!=null)this.d.setBar(e.data.bar);if(e.data.reset)this.d.reset();if(e.data.kicks!==undefined)this.d.setKicks(e.data.kicks)}}process(i,o){const a=i[0],b=o[0],n=b[0].length,l=a&&a[0]?a[0]:Z,r=a&&a[1]?a[1]:l;this.d.run(l,r,b[0],b[1]||b[0],n,currentTime);if((this.t+=n)>=1024){this.t=0;this.port.postMessage(this.d.lv)}return true}}registerProcessor('klangbild-stems',P)";
     const url=URL.createObjectURL(new Blob([code],{type:'application/javascript'}));try{await c.audioWorklet.addModule(url)}catch(e){await c.audioWorklet.addModule('data:text/javascript;charset=utf-8,'+encodeURIComponent(code))}finally{URL.revokeObjectURL(url)}
     const n=new AudioWorkletNode(c,'klangbild-stems',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:'explicit',channelInterpretation:'speakers',processorOptions:o});
     n.port.onmessage=e=>ST.lv.set(e.data);ST.kind='worklet';ST.node=n;ST.lat=(o.N+o.L*o.N/4)/c.sampleRate}
   catch(err){console.warn('Stem-Worklet nicht verfügbar, nutze ScriptProcessor',err);const d=ST.dsp=new StemDSP(o),n=c.createScriptProcessor(2048,2,2);
-    n.onaudioprocess=e=>{const i=e.inputBuffer,ob=e.outputBuffer;d.run(i.getChannelData(0),i.getChannelData(i.numberOfChannels>1?1:0),ob.getChannelData(0),ob.getChannelData(1),i.length);ST.lv.set(d.lv)};
+    n.onaudioprocess=e=>{const i=e.inputBuffer,ob=e.outputBuffer;d.run(i.getChannelData(0),i.getChannelData(i.numberOfChannels>1?1:0),ob.getChannelData(0),ob.getChannelData(1),i.length,e.playbackTime-i.length/c.sampleRate);ST.lv.set(d.lv)};
     ST.kind='script';ST.node=n;ST.lat=(o.N+o.L*o.N/4+2048)/c.sampleRate}
   ST.node.connect(S.bus);ST.node.connect(S.out);stemSend();return ST.node}
 // Spuren für die ganze Datei: gleiche Trennung, gröber (11 kHz, 46 ms Raster), nur Energie
-async function stemLanes(buf,bar){const sr=buf.sampleRate,f=Math.max(1,Math.round(sr/11025)),len=Math.floor(buf.length/f),c0=buf.getChannelData(0),c1=buf.getChannelData(buf.numberOfChannels>1?1:0),l=new Float32Array(len),r=new Float32Array(len);
+async function stemLanes(buf,bar,kicks){const sr=buf.sampleRate,f=Math.max(1,Math.round(sr/11025)),len=Math.floor(buf.length/f),c0=buf.getChannelData(0),c1=buf.getChannelData(buf.numberOfChannels>1?1:0),l=new Float32Array(len),r=new Float32Array(len);
   let dl=0,dd=0;for(let i=0;i<len;i++){let a=0,b=0;for(let k=0;k<f;k++){a+=c0[i*f+k];b+=c1[i*f+k]}l[i]=a/f;r[i]=b/f;if(i%7===0){dl+=(l[i]-r[i])**2;dd+=l[i]**2+r[i]**2}}
   ST.mono=dl<0.03*dd;await tick();
-  const d=new StemDSP({N:1024,hop:512,L:5,F:12,Fb:3,sr:sr/f,synth:false,bar:bar||0}),parts=[],step=512*2000;
+  const d=new StemDSP({N:1024,hop:512,L:5,F:8,Fb:3,sr:sr/f,synth:false,bar:bar||0});if(kicks)d.setKicks(kicks);const parts=[],step=512*2000;
   for(let a=0;a<len;a+=step){const b=Math.min(len,a+step);parts.push(d.analyzeAll(l.subarray(a,b),r.subarray(a,b)));await tick()}
   const all=new Float32Array(parts.reduce((x,p)=>x+p.length,0));let o=0;parts.forEach(p=>{all.set(p,o);o+=p.length});
   const fps=sr/f/512,t0=0,tot=[0,0,0,0];for(let i=0;i<all.length;i++)tot[i%4]+=all[i];const s=tot.reduce((a,b)=>a+b)||1;
@@ -456,7 +472,8 @@ async function percDetect(x,sr,prog){
   const hop=256,N=1024,fps=sr/hop,F=plan(N),hz=sr/N,nF=Math.max(1,Math.floor((x.length-N)/hop)+1),off=(N/2)/sr;
   const ed=[];for(let k=1;k<10;k++)ed.push([k,k]);for(let lo=10;lo<N/2;){const hi=Math.min(N/2-1,Math.max(lo,Math.round(lo*2**(1/6))-1));ed.push([lo,hi]);lo=hi+1}
   const nb=ed.length,M=new Float32Array(nF*nb),cen=new Float32Array(nF),sub=new Float32Array(nF),bF=f=>ed.findIndex(([a,b])=>b*hz>=f);
-  for(let t=0;t<nF;t++){if(t%3000===0){prog&&prog(t/nF*0.5);await tick()}const m=F.run(x,t*hop);let cs=0,cw=0;
+  const mA=new Float32Array(N/2),mB=new Float32Array(N/2);
+  for(let t=0;t<nF;t++){if(t%3000===0){prog&&prog(t/nF*0.5);await tick()}if(!(t&1))F.run2(x,t*hop,(t+1)*hop,mA,mB);const m=t&1?mB:mA;let cs=0,cw=0;
     for(let b=0;b<nb;b++){let s=0;for(let k=ed[b][0];k<=ed[b][1];k++)s+=m[k]*m[k];M[t*nb+b]=Math.sqrt(s)/N}
     for(let k=1;k<=11;k++){const p=m[k]*m[k];cs+=p*k*hz;cw+=p}cen[t]=cw>0?cs/cw:0;sub[t]=cw}
   // Harmonisch/perkussiv: Median über die Zeit (±8 Raster) gegen Median über die Frequenz (±3 Bänder)
@@ -470,7 +487,7 @@ async function percDetect(x,sr,prog){
   const ok=flux(LM,30,160,2),os=flux(LP,1200,6000,2),oh=flux(LP,6000,11000,1);
   // gleitende Schwelle: Median und 90-%-Wert der Umgebung, alle 8 Raster berechnet
   const thr=(o,k,win)=>{const W=Math.round(win*fps),s=8,ns=Math.ceil(nF/s),md=new Float32Array(ns),hi=new Float32Array(ns);
-    for(let i=0;i<ns;i++){const c=i*s,a=Array.from(o.subarray(Math.max(0,c-W),Math.min(nF,c+W))).sort((p,q)=>p-q);md[i]=a[a.length>>1]||0;hi[i]=a[Math.floor(a.length*0.9)]||0}
+    for(let i=0;i<ns;i++){const c=i*s,a=o.slice(Math.max(0,c-W),Math.min(nF,c+W)).sort();md[i]=a[a.length>>1]||0;hi[i]=a[Math.floor(a.length*0.9)]||0}
     let gm=0;for(let i=0;i<nF;i++)gm=Math.max(gm,o[i]);const r=new Float32Array(nF),n90=new Float32Array(nF);
     for(let t=0;t<nF;t++){const i=Math.min(ns-1,Math.floor(t/s));r[t]=Math.max(md[i]+k*(hi[i]-md[i]),0.03*gm);n90[t]=Math.max(hi[i],0.08*gm)}return{r,n90}};
   const pick=(o,T,refr,test)=>{const out=[],rw=3;let last=-1e9;
@@ -510,8 +527,9 @@ async function analyze(buf){
   const hop=Math.round(sr2/50),fps=sr2/hop,N=1024,F=plan(N),hz=sr2/N,nF=Math.max(1,Math.floor((len-N)/hop)+1);
   const on=new Float32Array(nF),lo=new Float32Array(nF),bands=new Float32Array(nF*3),pk=new Float32Array(nF),rm=new Float32Array(nF),prev=new Float32Array(N/2);
   const kb=Math.round(150/hz),k1=Math.round(250/hz),k2=Math.round(2500/hz),tot=[0,0,0],D=makeDet(),nm=new Float32Array(N/2),NE=EL.length,prom=new Float32Array(nF*NE),dom=new Int8Array(nF),shr=new Float32Array(nF*NE),hits=EL.map(()=>[]),offT=(N/2)/sr2;
+  const mA2=new Float32Array(N/2),mB2=new Float32Array(N/2);
   for(let t=0;t<nF;t++){
-    const m=F.run(x,t*hop);let fl=0,lf=0,e0=0,e1=0,e2=0;
+    if(!(t&1))F.run2(x,t*hop,(t+1)*hop,mA2,mB2);const m=t&1?mB2:mA2;let fl=0,lf=0,e0=0,e1=0,e2=0;
     for(let k=1;k<N/2;k++){const v=Math.log1p(100*m[k]),d=v-prev[k];prev[k]=v;if(d>0){fl+=d;if(k<=kb)lf+=d}const p=m[k]*m[k];if(k<k1)e0+=p;else if(k<k2)e1+=p;else e2+=p}
     for(let k=0;k<N/2;k++)nm[k]=m[k]/N;const R=detStep(D,nm,hz,1/fps);for(let e=0;e<NE;e++){prom[t*NE+e]=R.prom[e];shr[t*NE+e]=R.sh[e];if(R.hit[e])hits[e].push([t/fps+offT,R.str[e]])}dom[t]=R.dom;
     on[t]=fl;lo[t]=lf;bands[t*3]=e0;bands[t*3+1]=e1;bands[t*3+2]=e2;tot[0]+=e0;tot[1]+=e1;tot[2]+=e2;
@@ -545,7 +563,7 @@ async function analyze(buf){
   const N2=8192,F2=plan(N2),hz2=sr2/N2,pc=new Int8Array(N2/2).fill(-1),chroma=new Float32Array(12);
   for(let k=1;k<N2/2;k++){const fq=k*hz2;if(fq>=55&&fq<=2100)pc[k]=((Math.round(12*Math.log2(fq/440))+9)%12+12)%12}
   const n2=Math.max(1,Math.floor((len-N2)/4096)+1),cf=new Float32Array(n2*12);
-  for(let t=0;t<n2;t++){const m=F2.run(x,t*4096),c=new Float32Array(12);let s=0;for(let k=1;k<N2/2;k++)if(pc[k]>=0){c[pc[k]]+=m[k];s+=m[k]}if(s>1e-6)for(let i=0;i<12;i++){chroma[i]+=c[i]/s*Math.sqrt(s);cf[t*12+i]=c[i]/s}if(t%60===0){P(0.6+t/n2*0.25);await tick()}}
+  const cA=new Float32Array(N2/2),cB=new Float32Array(N2/2);for(let t=0;t<n2;t++){if(!(t&1))F2.run2(x,t*4096,(t+1)*4096,cA,cB);const m=t&1?cB:cA,c=new Float32Array(12);let s=0;for(let k=1;k<N2/2;k++)if(pc[k]>=0){c[pc[k]]+=m[k];s+=m[k]}if(s>1e-6)for(let i=0;i<12;i++){chroma[i]+=c[i]/s*Math.sqrt(s);cf[t*12+i]=c[i]/s}if(t%60===0){P(0.6+t/n2*0.25);await tick()}}
   const key=findKey(chroma);
   // Taktanfang: Akkordwechsel passieren meist auf der Eins. Harmonische Neuheit pro Beat (Chroma) + Bass-Onsets je Phase
   if(beats.length>=12){const bc=beats.map((b0,i)=>{const b1=i+1<beats.length?beats[i+1]:b0+0.5,v=new Float32Array(12);let c=0;
@@ -642,7 +660,7 @@ function play(){
   if(!S.buf)return;ensureCtx().resume();stopMic();stopSrc();
   if(S.offset>=S.buf.duration-0.05)S.offset=0;
   const s=S.src=S.ctx.createBufferSource();s.buffer=S.buf;S.viaStems=ST.on&&!!ST.node;if(S.viaStems){stemReset();s.connect(ST.node)}else{s.connect(S.bus);s.connect(S.out)}s.start(0,S.offset);
-  S.startAt=S.ctx.currentTime-S.offset;S.playFrom=S.offset;S.playing=true;s.onended=()=>{if(S.src===s){S.playing=false;S.offset=0;S.src=null;ui()}};
+  S.startAt=S.ctx.currentTime-S.offset;S.playFrom=S.offset;S.playing=true;if(S.viaStems)stemKicks();s.onended=()=>{if(S.src===s){S.playing=false;S.offset=0;S.src=null;ui()}};
   syncBeat();ui();
 }
 function pause(){if(!S.playing)return;S.offset=now();stopSrc();S.playing=false;ui()}
@@ -655,7 +673,7 @@ async function loadBuffer(buf,name){
   pause();stopMic();S.buf=buf;S.offset=0;S.A=null;$('fname').textContent=name;$('empty').style.display='none';ui();
   ['bpm','key','lufs','peak','plr'].forEach(i=>$(i).textContent='…');$('char').innerHTML='';$('balt').textContent='Analysiere den Song …';
   const A=await analyze(buf);if(S.buf!==buf)return;computeMain(A);computeSections(A);S.A=A;syncBeat();showStats();drawOverview();
-  ST.lanes=null;drawStemLanes();$('stsum').textContent='Bestandteile werden berechnet …';ST.bar=A.bpm>40?240/A.bpm:0;if(ST.node)stemSend();const L=await stemLanes(buf,ST.bar);if(S.buf!==buf)return;ST.lanes=L;drawStemLanes();stemSummary();
+  ST.lanes=null;drawStemLanes();$('stsum').textContent='Bestandteile werden berechnet …';ST.bar=A.bpm>40?240/A.bpm:0;if(ST.node)stemSend();const L=await stemLanes(buf,ST.bar,Float64Array.from(A.hits[0],h=>h[0]));if(S.buf!==buf)return;ST.lanes=L;drawStemLanes();stemSummary();
 }
 function showStats(){
   const A=S.A;$('bpm').textContent=A.bpm.toFixed(1);$('bconf').textContent='Sicherheit '+Math.round(A.conf*100)+' %';
@@ -761,7 +779,9 @@ function onDrop(){if(window.__LZ)__LZ.drop();FX.drop=1;FX.pal=((FX.pal|0)+1)%4;F
 function onBeat(down){if(window.__LZ)__LZ.beat();const mi=S.R&&S.R.main>=0?S.R.main:0,col=EL[mi].col;S.pulse=1;FX.kick=Math.max(FX.kick,down?1:0.7);FX.rings.push({r:0,a:down?1:0.6,c:col});
   if(down)for(let i=0;i<16;i++){const a=Math.random()*6.283,v=0.3+Math.random()*0.5;FX.parts.push({x:0,y:0,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1,dc:1.4,c:col,s:2+Math.random()*2.5})}}
 const FX={drop:0,pal:0,strobe:0,fest:{co2:[],conf:[],crowd:null},tun:{p:0,n:0,rot:0,rv:0,boost:0,sp:[],flash:0},parts:[],rings:[],flash:0,kick:0,seed:0,notes:[],env:EL.map(()=>0),zr:[],zp:[]};
-function fire(e,st){const id=EL[e].id,col=EL[e].col,main=S.R&&S.R.main===e;
+// Ist die Trennung an, folgen die Effekte dem, was man hört: stumm geschaltete Bestandteile lösen nichts aus
+function elGain(e){if(!ST.on||!S.viaStems)return 1;const g=stemGains(),id=EL[e].id;return id==='kick'||id==='snare'||id==='hat'?g[0]:id==='bass'?g[1]:Math.max(g[2],g[3])}
+function fire(e,st){const eg=elGain(e);if(eg<0.05)return;st*=Math.min(1,eg);const id=EL[e].id,col=EL[e].col,main=S.R&&S.R.main===e;
   FX.env[e]=Math.max(FX.env[e],0.5+0.5*st);
   if(id==='kick'&&S.sec&&(S.sec.kind==='drop'||S.sec.kind==='peak'))FX.strobe=1;
   {const T=FX.tun;if(id==='kick'){T.boost=Math.max(T.boost,0.6+0.6*st);T.flash=1}else if(id==='snare')T.rv+=(Math.random()<0.5?-1:1)*(0.9+0.6*st);
@@ -1042,7 +1062,7 @@ function frame(ts){
     R.hit.forEach((h,e)=>{if(h){fire(e,R.str[e]);S.lh[e].push(tc)}while(S.lh[e].length&&S.lh[e][0]<tc-15)S.lh[e].shift()});
     if(ts-(S.rateAt||0)>500){S.rateAt=ts;S.eEls.forEach((x,e)=>x.e.textContent=EL[e].tr?S.lh[e].length*4+' /min':'')}}
   else if(S.A&&S.buf){const A=S.A,NE=EL.length,lat=S.playing?(S.ctx.outputLatency||S.ctx.baseLatency||0):0,t=now()-lat,f=Math.min(A.dom.length-1,Math.max(0,Math.floor((t-A.off)*A.fps)));
-    S.R={prom:Array.from(A.prom.subarray(f*NE,f*NE+NE)),dom:A.dom[f],main:S.lock>=0?S.lock:A.main[f]};
+    S.R={prom:Array.from(A.prom.subarray(f*NE,f*NE+NE)).map((v,e)=>v*Math.min(1,elGain(e))),dom:A.dom[f],main:S.lock>=0?S.lock:A.main[f]};
     if(S.playing)A.hits.forEach((h,e)=>{while(S.hp[e]+1<h.length&&h[S.hp[e]+1][0]<=t){S.hp[e]++;if(t-h[S.hp[e]][0]<0.15)fire(e,h[S.hp[e]][1])}})}
   if(window.__LZ)__LZ.step(dt);drawHero(dt,ts);drawSpectro();drawGonio();
   // overview + playhead
@@ -1060,7 +1080,7 @@ S.eEls=[...$('els').children].map(r=>({r,i:r.querySelector('i'),e:r.querySelecto
 function setLock(e){S.lock=S.lock===e?-1:e;S.eEls.forEach((x,i)=>{x.r.classList.toggle('locked',i===S.lock);x.r.setAttribute('aria-pressed',i===S.lock)});
   $('lockhint').textContent=S.lock>=0?EL[S.lock].name+' ist fixiert. Nochmal tippen oder Esc für Automatik.':'Tippe auf einen Klang, um ihn als Hauptklang festzulegen.'}
 S.eEls.forEach((x,i)=>x.r.addEventListener('click',()=>setLock(i)));
-document.querySelectorAll('[data-speed]').forEach(b=>b.addEventListener('click',()=>{S.speed=b.dataset.speed;document.querySelectorAll('[data-speed]').forEach(x=>x.classList.toggle('on',x===b));
+document.querySelectorAll('[data-speed]').forEach(b=>b.addEventListener('click',()=>{S.speed=b.dataset.speed;savePref('speed',S.speed);document.querySelectorAll('[data-speed]').forEach(x=>x.classList.toggle('on',x===b));
   if(S.A){computeMain(S.A);computeSections(S.A);showStats();drawOverview()}if(S.M)S.M=makeMain()}));
 S.mEls=[...$('meters').children].map(r=>({i:r.querySelector('i'),e:r.querySelector('em'),v:-100}));
 function renderChromaLabels(){$('chroma').innerHTML=NOTES.map((nm,i)=>`<div class="${S.A&&S.A.key.tonic===i?'key':''}"><i></i>${nm}</div>`).join('');S.cEls=[...$('chroma').children].map(r=>({i:r.querySelector('i'),v:0}))}
@@ -1077,7 +1097,7 @@ $('tab').addEventListener('click',()=>S.mic&&S.mic.btn==='tab'?stopMic():startMi
 $('play').addEventListener('click',()=>S.playing?pause():play());
 $('fs').addEventListener('click',toggleFull);
 $('strobe').addEventListener('click',()=>{S.strobe=!S.strobe;$('strobe').textContent=S.strobe?'Strobo an':'Strobo aus';$('strobe').classList.toggle('on',S.strobe);$('strobe').setAttribute('aria-pressed',S.strobe)});$('cv').addEventListener('dblclick',toggleFull);
-$('vol').addEventListener('input',e=>{if(S.out)S.out.gain.value=+e.target.value});
+$('vol').addEventListener('input',e=>{if(S.out)S.out.gain.value=+e.target.value;savePref('vol',+e.target.value)});
 $('fft').addEventListener('change',e=>{if(S.an){S.an.fftSize=+e.target.value;allocBufs()}});
 $('smooth').addEventListener('input',e=>{if(S.an)S.an.smoothingTimeConstant=+e.target.value});
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
@@ -1088,7 +1108,7 @@ async function toggleFull(){const h=$('hero');if(h.classList.contains('full')){i
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&$('hero').classList.contains('full'))setFull(false)});
 let idleT=0;function idleKick(){const h=$('hero');h.classList.remove('idle');clearTimeout(idleT);if(h.classList.contains('full'))idleT=setTimeout(()=>h.classList.add('idle'),2500)}
 $('hero').addEventListener('pointermove',idleKick);
-function setMode(m){S.mode=m;$('now').style.visibility=m==='ens'||m==='tunnel'?'hidden':'';document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('on',x.dataset.mode===m))}
+function setMode(m){S.mode=m;savePref('mode',m);$('now').style.visibility=m==='ens'||m==='tunnel'?'hidden':'';document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('on',x.dataset.mode===m))}
 const seekAt=e=>{if(!S.buf)return;const r=wv.getBoundingClientRect();seek((e.clientX-r.left)/r.width*S.buf.duration)};
 let dragging=false;wv.addEventListener('pointerdown',e=>{dragging=true;wv.setPointerCapture(e.pointerId);seekAt(e)});wv.addEventListener('pointerup',()=>dragging=false);
 wv.addEventListener('pointermove',e=>{if(dragging&&!S.playing)seekAt(e)});
@@ -1097,6 +1117,8 @@ document.addEventListener('keydown',e=>{if(e.target.matches('input,select'))retu
   if(e.key==='Escape'&&$('hero').classList.contains('full')&&!document.fullscreenElement){setFull(false);return}
   if(e.key==='Escape'&&S.lock>=0){setLock(S.lock);return}
   if(e.code==='Space'){e.preventDefault();if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();S.playing?pause():play()}else if(e.key==='ArrowRight')seek(now()+5);else if(e.key==='ArrowLeft')seek(now()-5);
+  else if((e.key==='t'||e.key==='T')&&!e.ctrlKey&&!e.metaKey)stemToggle(!ST.on);
+  else if(e.shiftKey&&/^Digit[1-4]$/.test(e.code)){const b=document.querySelector(`[data-solo="${+e.code.slice(5)-1}"]`);if(b)b.click()}
   else if('1234567'.includes(e.key)&&e.key.length===1)setMode(['fest','stage','ens','tunnel','bars','ring','scope'][+e.key-1])});
 ['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();document.body.classList.add('drag')}));
 ['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();if(t==='drop'||!e.relatedTarget)document.body.classList.remove('drag')}));
@@ -1167,7 +1189,7 @@ STEMS.forEach((m,i)=>{const r=document.createElement('div');r.className='st';
 const stMeters=[...document.querySelectorAll('#stl .mt u')];
 $('stl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.solo!=null?'solo':'mute',i=+(b.dataset.solo??b.dataset.mute);
   ST[k][i]=ST[k][i]?0:1;b.setAttribute('aria-pressed',ST[k][i]?'true':'false');if(!ST.on)stemToggle(true);else stemSend()});
-$('stl').addEventListener('input',e=>{const i=e.target.dataset.svol;if(i==null)return;ST.vol[+i]=+e.target.value;if(ST.on)stemSend()});
+$('stl').addEventListener('input',e=>{const i=e.target.dataset.svol;if(i==null)return;ST.vol[+i]=+e.target.value;savePref('svol',ST.vol);if(ST.on)stemSend()});
 async function stemToggle(on){ST.on=on;$('ston').setAttribute('aria-pressed',on?'true':'false');$('ston').textContent=on?'Trennung aus':'Trennung an';
   if(on){await stemNode();stemSend();$('stlat').textContent=(ST.kind==='worklet'?'':'Rückfall-Modus · ')+'Verzögerung '+Math.round(ST.lat*1000)+' ms (Bild läuft synchron)'}else $('stlat').textContent='';
   $('ststat').textContent=on?'Trennung an':'Trennung aus';
@@ -1189,7 +1211,12 @@ function drawStemFrame(){if(!stc.width)return;const W=stc.width,H=stc.height;stx
 new ResizeObserver(()=>{if(fit(stc))drawStemLanes()}).observe(stc);
 stc.addEventListener('pointerdown',e=>{if(!S.buf)return;const r=stc.getBoundingClientRect();seek((e.clientX-r.left)/r.width*S.buf.duration)});
 window.__LZ=LZ;
-window.__S=S;window.__T={percDetect,analyze,EL,ensureCtx,computeMain,StemDSP,stemLanes,ST,stemToggle};
+// gemerkte Einstellungen anwenden (Ansicht, Wechseltempo, Lautstärken; Strobo bleibt aus Sicherheitsgründen immer aus)
+{const P=PREF;if(P.mode&&document.querySelector(`[data-mode="${P.mode}"]`))setMode(P.mode);
+ if(P.speed){const b=document.querySelector(`[data-speed="${P.speed}"]`);if(b){S.speed=P.speed;document.querySelectorAll('[data-speed]').forEach(x=>x.classList.toggle('on',x===b))}}
+ if(typeof P.vol==='number')$('vol').value=P.vol;
+ if(Array.isArray(P.svol)&&P.svol.length===4)P.svol.forEach((v,i)=>{if(typeof v==='number'){ST.vol[i]=v;const r=document.querySelector(`[data-svol="${i}"]`);if(r)r.value=v}})}
+window.__S=S;window.__T={plan,percDetect,analyze,EL,ensureCtx,computeMain,StemDSP,stemLanes,ST,stemToggle};
 requestAnimationFrame(frame);
 }
 </script>
