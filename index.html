@@ -507,7 +507,7 @@ const FX={parts:[],rings:[],flash:0,kick:0,seed:0,notes:[],env:EL.map(()=>0),zr:
 function fire(e,st){const id=EL[e].id,col=EL[e].col,main=S.R&&S.R.main===e;
   FX.env[e]=Math.max(FX.env[e],0.5+0.5*st);
   if(id==='kick')FX.zr.push({r:0,a:1});
-  if(id==='hat')for(let i=0;i<10;i++)FX.zp.push({x:Math.random(),y:Math.random()*0.25,vy:0.35+Math.random()*0.6,l:1,s:1+Math.random()*1.8});
+  if(id==='hat')for(let i=0;i<8;i++)FX.zp.push({a:Math.random()*6.283,r:0,vr:0.03+Math.random()*0.06,l:1,s:1+Math.random()*1.8});
   if(FX.zp.length>400)FX.zp.splice(0,FX.zp.length-400);
   if(main){
     for(let i=0;i<12;i++){const a=Math.random()*6.283,v=0.25+Math.random()*0.5;FX.parts.push({x:0,y:0,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1,dc:1.6,c:col,s:2+Math.random()*2})}}
@@ -519,40 +519,44 @@ function fire(e,st){const id=EL[e].id,col=EL[e].col,main=S.R&&S.R.main===e;
 function leadNote(n,sr){const hz=sr/2/n;let best=-1e9,bk=0;for(let k=Math.round(180/hz);k<=Math.round(1400/hz);k++){let s=0;for(let h=1;h<=3;h++){const j=k*h;if(j<n)s+=S.fd[j]}if(s>best){best=s;bk=k}}
   if(S.fd[bk]<-70)return null;const m=Math.round(69+12*Math.log2(bk*hz/440));FX.notes.push(m);if(FX.notes.length>14)FX.notes.shift();
   const c={};let bm=m,bc=0;FX.notes.forEach(v=>{c[v]=(c[v]||0)+1;if(c[v]>bc){bc=c[v];bm=v}});return bm}
-const hexRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)).join(',');
+const hexRgb=h=>h[0]==='#'?[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)).join(','):h.replace(/[^\d,]/g,'');
 // ---------- Ensemble: jeder Klang hat seinen eigenen, festen Bereich ----------
 const ENS=['kick','bass','voice','snare','hat'].map(id=>EL.findIndex(e=>e.id===id));
 function drawEns(W,H,d,dt,n,sr,ts){
-  const R=S.R,pr=i=>R?R.prom[i]||0:0,wide=W/H>1.3,top=wide?0:(W/d<600?96*d:56*d),rects=[];
+  // Ein Objekt, feste Zuordnung: Kern = Kick, Ring = Bass, Band = Melodie, Strahlen = Snare, Funkenhülle = Hi-Hat
+  const R=S.R,pr=i=>R?R.prom[i]||0:0,I=id=>EL.findIndex(e=>e.id===id),[iK,iB,iS,iH,iV]=['kick','bass','snare','hat','voice'].map(I);
   EL.forEach((el,e)=>FX.env[e]*=Math.exp(-dt*(el.dec||4)));
-  FX.zr=FX.zr.filter(q=>(q.r+=dt*1.1,q.a-=dt*1.6)>0);FX.zp=FX.zp.filter(p=>(p.y+=p.vy*dt,p.l-=dt*1.2)>0&&p.y<1.05);
-  if(wide){const gw=W/5;ENS.forEach((e,i)=>rects.push([i*gw,0,gw,H]))}
-  else{const gw=W/2,gh=(H-top)/3;ENS.forEach((e,i)=>rects.push(i<4?[(i%2)*gw,top+Math.floor(i/2)*gh,gw,gh]:[0,top+2*gh,W,gh]))}
-  const spec=(f0,f1,N)=>{const o=new Float32Array(N+1);for(let i=0;i<=N;i++){const a=Math.round(binOf(f0*(f1/f0)**(i/N),n,sr)),b=Math.max(a+1,Math.round(binOf(f0*(f1/f0)**((i+1)/N),n,sr)));let m=-200;for(let k=a;k<b&&k<n;k++)if(S.fd[k]>m)m=S.fd[k];o[i]=Math.max(0,Math.min(1,(m+90)/75))}
+  FX.zr=FX.zr.filter(q=>(q.r+=dt*0.9,q.a-=dt*1.5)>0);FX.zp=FX.zp.filter(p=>(p.r+=p.vr*dt,p.l-=dt*1.1)>0);
+  const nar=W/d<600,m=Math.min(W,H)*(nar?0.8:0.95),cX=nar?W*0.56:W/2,cY=nar?H*0.47:H*0.5,rot=ts*0.00008,c=e=>hexRgb(EL[e].col);
+  const spec=(f0,f1,N)=>{const o=new Float32Array(N+1);for(let i=0;i<=N;i++){const a=Math.round(binOf(f0*(f1/f0)**(i/N),n,sr)),b=Math.max(a+1,Math.round(binOf(f0*(f1/f0)**((i+1)/N),n,sr)));let v=-200;for(let k=a;k<b&&k<n;k++)if(S.fd[k]>v)v=S.fd[k];o[i]=Math.max(0,Math.min(1,(v+90)/75))}
     for(let p=0;p<2;p++)for(let i=1;i<N;i++)o[i]=(o[i-1]+2*o[i]+o[i+1])/4;return o};
-  ENS.forEach((e,i)=>{const [x,y,w,h]=rects[i],el=EL[e],c=hexRgb(el.col),m=Math.min(w,h),cX=x+w/2,cY=y+h*0.46,v=el.tr?FX.env[e]:pr(e);
-    cx.save();cx.beginPath();cx.rect(x+2*d,y+2*d,w-4*d,h-4*d);cx.clip();
-    let g=cx.createRadialGradient(cX,cY,0,cX,cY,Math.max(w,h)*0.7);g.addColorStop(0,`rgba(${c},${0.05+0.22*v})`);g.addColorStop(1,`rgba(${c},0.02)`);cx.fillStyle=g;cx.fillRect(x,y,w,h);
-    cx.globalCompositeOperation='lighter';
-    if(el.id==='kick'){const r=m*(0.13+0.17*v);g=cx.createRadialGradient(cX,cY,0,cX,cY,r*1.8);g.addColorStop(0,'rgba(255,226,166,.95)');g.addColorStop(0.4,`rgba(${c},${0.5+0.5*v})`);g.addColorStop(1,`rgba(${c},0)`);
-      cx.fillStyle=g;cx.beginPath();cx.arc(cX,cY,r*1.8,0,7);cx.fill();FX.zr.forEach(q=>{cx.strokeStyle=`rgba(${c},${q.a})`;cx.lineWidth=(1+3*q.a)*d;cx.beginPath();cx.arc(cX,cY,r+q.r*m*0.5,0,7);cx.stroke()})}
-    else if(el.id==='bass'){const sp=spec(30,300,48);for(let l=0;l<3;l++){cx.beginPath();cx.moveTo(x,y+h);for(let j=0;j<=48;j++){const t=j/48,k=Math.round(Math.abs(t-0.5)*2*48),yy=y+h-(sp[k]**1.5)*h*(0.75-l*0.18)*(0.6+0.6*v)-Math.sin(t*9+ts*0.002*(l+1))*h*0.02;cx.lineTo(x+t*w,yy)}cx.lineTo(x+w,y+h);cx.closePath();cx.fillStyle=`rgba(${c},${0.18+0.25*v-l*0.05})`;cx.fill()}}
-    else if(el.id==='voice'){const sp=spec(250,4000,64),col=hexRgb(FX.noteCol||el.col);cx.lineJoin='round';
-      for(let l=0;l<6;l++){const dir=l%2?1:-1,a=1-Math.floor(l/2)*0.3;cx.strokeStyle=`rgba(${col},${(0.2+0.75*v)*a})`;cx.lineWidth=(1+3.5*v)*d*a;cx.beginPath();
-        for(let j=0;j<=64;j++){const t=j/64,env=Math.sin(Math.PI*t),xx=x+t*w,yy=cY+dir*sp[j]**1.4*h*0.38*a*env+Math.sin(j*0.2+ts*0.0012+l)*h*0.02*env;j?cx.lineTo(xx,yy):cx.moveTo(xx,yy)}cx.stroke()}
-      const nt=$('note').textContent.replace('Leitton ≈ ','');if(nt){cx.globalCompositeOperation='source-over';cx.fillStyle=`rgba(${col},.9)`;cx.font=`800 ${Math.round(m*0.14)}px Syne,sans-serif`;cx.textAlign='center';cx.fillText(nt,cX,y+h*0.2)}}
-    else if(el.id==='snare'){if(v>0.02){cx.fillStyle=`rgba(${c},${v*0.18})`;cx.fillRect(x,y,w,h);cx.strokeStyle=`rgba(${c},${0.3+0.7*v})`;cx.lineWidth=1.6*d;cx.beginPath();
-        for(let j=0;j<18;j++){const a=j/18*6.283+Math.sin(j*5.3)*0.15,r0=m*0.08,r1=r0+v*m*(0.3+0.12*Math.sin(j*2.7));cx.moveTo(cX+Math.cos(a)*r0,cY+Math.sin(a)*r0);cx.lineTo(cX+Math.cos(a)*r1,cY+Math.sin(a)*r1)}cx.stroke()}
-      cx.fillStyle=`rgba(${c},${0.4+0.6*v})`;cx.beginPath();cx.arc(cX,cY,m*(0.04+0.05*v),0,7);cx.fill()}
-    else if(el.id==='hat'){FX.zp.forEach(p=>{cx.fillStyle=`rgba(${c},${p.l})`;cx.beginPath();cx.arc(x+p.x*w,y+p.y*h,p.s*d*(0.6+0.4*p.l),0,7);cx.fill()});
-      const sp=spec(6000,14000,24);cx.fillStyle=`rgba(${c},.35)`;for(let j=0;j<24;j++){const bh=sp[j]**1.5*h*0.25;cx.fillRect(x+j/24*w+1,y+h-bh,w/24-2,bh)}}
-    cx.restore();
-    // Beschriftung und Pegel des Bereichs
-    cx.fillStyle=el.col;cx.globalAlpha=0.6+0.4*Math.min(1,v*1.5);cx.font=`700 ${13*d}px Manrope,sans-serif`;cx.textAlign='left';cx.fillText(el.name,x+10*d,y+h-12*d);cx.globalAlpha=1;
-    cx.fillStyle='rgba(46,33,56,.9)';cx.fillRect(x+10*d,y+h-34*d,Math.min(80*d,w-20*d),3*d);cx.fillStyle=el.col;cx.fillRect(x+10*d,y+h-34*d,Math.min(80*d,w-20*d)*Math.min(1,v),3*d);
-    if(i>0){cx.fillStyle='rgba(46,33,56,.9)';if(wide)cx.fillRect(x,y,d,h);else cx.fillRect(x,y,i===4?W:d,i===4?d:h)}
-  });
-  if(!wide){const gh=(H-top)/3;cx.fillStyle='rgba(46,33,56,.9)';cx.fillRect(0,top,W,d);cx.fillRect(0,top+gh,W,d);cx.fillRect(0,top+2*gh,W,d)}
+  // Spektrum symmetrisch um den Kreis legen: oben tiefe, unten hohe Frequenzen des jeweiligen Bands
+  const around=(sp,j,N)=>{const t=j/N,u=t<0.5?t*2:(1-t)*2;return sp[Math.round(u*(sp.length-1))]};
+  cx.globalCompositeOperation='lighter';
+  // Hi-Hat: äußere Funkenhülle + feine Zacken
+  const hs=spec(6000,14000,32),rH=m*0.44;cx.strokeStyle=`rgba(${c(iH)},.55)`;cx.lineWidth=1.2*d;cx.beginPath();
+  for(let j=0;j<96;j++){const a=j/96*6.283+rot*3,v=around(hs,j,96)**1.4;cx.moveTo(cX+Math.cos(a)*rH,cY+Math.sin(a)*rH);cx.lineTo(cX+Math.cos(a)*(rH+v*m*0.05+1.5*d),cY+Math.sin(a)*(rH+v*m*0.05+1.5*d))}cx.stroke();
+  FX.zp.forEach(p=>{const r=rH+p.r*m,a=p.a+rot*3;cx.fillStyle=`rgba(${c(iH)},${p.l})`;cx.beginPath();cx.arc(cX+Math.cos(a)*r,cY+Math.sin(a)*r,p.s*d*(0.6+0.4*p.l),0,7);cx.fill()});
+  // Snare: Strahlenkranz, der bei jedem Schlag aufgeht
+  const vS=FX.env[iS],rS=m*0.34;cx.strokeStyle=`rgba(${c(iS)},${0.18+0.8*vS})`;cx.lineWidth=(1.2+2*vS)*d;cx.beginPath();
+  for(let j=0;j<32;j++){const a=j/32*6.283-rot*2,l=m*(0.012+vS*(0.07+0.025*Math.sin(j*2.3)));cx.moveTo(cX+Math.cos(a)*rS,cY+Math.sin(a)*rS);cx.lineTo(cX+Math.cos(a)*(rS+l),cY+Math.sin(a)*(rS+l))}cx.stroke();
+  if(vS>0.05){cx.strokeStyle=`rgba(${c(iS)},${vS*0.4})`;cx.lineWidth=d;cx.beginPath();cx.arc(cX,cY,rS+vS*m*0.09,0,7);cx.stroke()}
+  // Melodie: Band in der Farbe des Leittons, dreht sich langsam
+  const avg=a=>a.reduce((x,y)=>x+y,0)/a.length,vs=spec(250,4000,64),vV=Math.min(1,Math.max(pr(iV),avg(vs)*1.5)),rV=m*0.255,col=hexRgb(FX.noteCol||EL[iV].col);cx.lineJoin='round';
+  for(let l=0;l<5;l++){const off=(l-2)*m*0.006,ph=l*0.7;cx.strokeStyle=`rgba(${col},${(0.35+0.6*vV)*(1-Math.abs(l-2)*0.25)})`;cx.lineWidth=(1+2.5*vV)*d*(1-Math.abs(l-2)*0.25);cx.beginPath();
+    for(let j=0;j<=128;j++){const a=j/128*6.283+rot,r=rV+off+around(vs,j,128)**1.4*m*0.075*(l%2?1:-1)+Math.sin(j*0.3+ts*0.0015+ph)*m*0.004;j?cx.lineTo(cX+Math.cos(a)*r,cY+Math.sin(a)*r):cx.moveTo(cX+Math.cos(a)*r,cY+Math.sin(a)*r)}cx.closePath();cx.stroke()}
+  // Bass: weicher, atmender Ring direkt um den Kern
+  const bs=spec(30,300,48),vB=Math.min(1,Math.max(pr(iB),avg(bs)*1.3)),rB=m*0.15;cx.beginPath();
+  for(let j=0;j<=96;j++){const a=j/96*6.283-rot,r=rB+around(bs,j,96)**1.5*m*0.06*(0.6+0.8*vB);j?cx.lineTo(cX+Math.cos(a)*r,cY+Math.sin(a)*r):cx.moveTo(cX+Math.cos(a)*r,cY+Math.sin(a)*r)}cx.closePath();
+  let g=cx.createRadialGradient(cX,cY,m*0.09,cX,cY,m*0.22);g.addColorStop(0,`rgba(${c(iB)},0)`);g.addColorStop(0.5,`rgba(${c(iB)},${0.25+0.45*vB})`);g.addColorStop(1,`rgba(${c(iB)},0.05)`);cx.fillStyle=g;cx.fill();
+  // Kick: Kern mit Druckwellen
+  const vK=FX.env[iK],rK=m*(0.055+0.04*vK);g=cx.createRadialGradient(cX,cY,0,cX,cY,rK*2);g.addColorStop(0,'rgba(255,226,166,.95)');g.addColorStop(0.45,`rgba(${c(iK)},${0.55+0.45*vK})`);g.addColorStop(1,`rgba(${c(iK)},0)`);
+  cx.fillStyle=g;cx.beginPath();cx.arc(cX,cY,rK*2,0,7);cx.fill();
+  FX.zr.forEach(q=>{cx.strokeStyle=`rgba(${c(iK)},${q.a*0.7})`;cx.lineWidth=(1+2.5*q.a)*d;cx.beginPath();cx.arc(cX,cY,rK+q.r*m*0.4,0,7);cx.stroke()});
+  cx.globalCompositeOperation='source-over';
+  // Legende: welcher Teil zu welchem Klang gehört
+  const lg=[[iK,'Kern'],[iB,'Ring'],[iV,'Band'],[iS,'Strahlen'],[iH,'Funken']];cx.font=`600 ${(nar?11:12)*d}px Manrope,sans-serif`;cx.textAlign='left';
+  lg.forEach(([e,t],k)=>{const y=H-(lg.length-k)*(nar?15:18)*d-6*d,v=EL[e].tr?FX.env[e]:e===iV?vV:vB;cx.globalAlpha=0.55+0.45*Math.min(1,v*1.5);cx.fillStyle=EL[e].col;cx.beginPath();cx.arc(16*d,y-4*d,4*d,0,7);cx.fill();cx.fillText(nar?t+' · '+EL[e].name.split(' /')[0]:t+' · '+EL[e].name,26*d,y);cx.globalAlpha=1});
 }
 function drawStage(W,H,d,dt,n,sr,ts,vals,NB){
   const R=S.R,pr=i=>R?R.prom[i]||0:0,pb=pr(1),pv=pr(4),base=Math.min(W,H),cX=W/2,cY=H*0.5;
