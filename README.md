@@ -4,6 +4,8 @@ Eine einzelne HTML-Datei (`index.html`), die im Browser läuft. Keine Installati
 
 ## Was es kann
 - **Was heraussticht:** erkennt live und für den ganzen Song einzelne Klänge (Kick, Bass, Snare/Clap, Hi-Hat/Becken, Melodie/Stimme/Flächen) und zeigt, welcher gerade am auffälligsten ist. Der **Hauptklang** bleibt stabil und orientiert sich am Beat: Treffer auf dem Beat zählen voll, die Kick hat Vorrang, ein Wechsel braucht deutlichen Vorsprung über 1,5 s. Setzt der Beat aus (Breakdown), übernimmt nach etwa einer Sekunde der stärkste andere Klang, und kehrt die Kick zurück, ist sie nach rund zwei Schlägen wieder vorne. Die kleineren Sounds bleiben als eigene Effekte sichtbar. Kick über Tiefen-Onset plus Anschlag-Klick, Snare über rauschhafte Hochmitten (spektrale Flachheit), Hi-Hat über Onsets über 6 kHz, Bass und Melodie über ihren Grundpegel und ihre Tonalität. Im Demo-Groove: Kick 90 % Trefferquote / 92 % Präzision, Snare 100 % / 87 %, Hi-Hat 79 % / 97 %, Zeitfehler im Median 5 ms
+- **Wechseltempo und manuelle Wahl:** Unter „Was heraussticht“ stellst du ein, wie träge der Hauptklang wechselt (Ruhig, Normal, Schnell). Tippst du auf einen Klang, wird er als Hauptklang fixiert. Nochmal tippen oder Esc schaltet zurück auf Automatik.
+- **Ensemble:** Jeder Klang hat einen festen eigenen Bereich mit eigener Animation, nichts muss wechseln. Kick: pulsierender Kern mit Druckwellen. Bass: Wellenhügel. Melodie: Band mit Leitton. Snare: Strahlen und Blitz. Hi-Hat: Funkenregen.
 - **Bühne:** jeder Klang hat seinen eigenen Effekt (Kick: Kern und Druckwellen, Snare: Blitz und Strahlen, Hi-Hats: Funken, Bass: Hügel am Boden, Melodie: Band in der Farbe des Leittons)
 - **Spuren** in der Songübersicht für Kick, Snare und Hi-Hat plus Streifen mit dem jeweils auffälligsten Klang
 - **Live-Visualisierung:** Spektrum als Balken (log. Frequenzachse, Peak-Kappen), Kreis-Ansicht mit Wellenform-Ring, stabiles Oszilloskop
@@ -19,7 +21,7 @@ Eine einzelne HTML-Datei (`index.html`), die im Browser läuft. Keine Installati
 ## Starten
 `index.html` im Browser öffnen (Chrome, Edge, Firefox, Safari). Für das Mikrofon die Seite über `http://localhost` oder HTTPS öffnen, z. B. `python3 -m http.server` und dann http://localhost:8000.
 
-Tastatur: Leertaste Play/Pause · ←/→ 5 s springen · 1–4 Ansicht wechseln
+Tastatur: Leertaste Play/Pause · ←/→ 5 s springen · 1–5 Ansicht wechseln
 
 ## Spotify analysieren
 Spotify-Audio ist DRM-geschützt, und die Spotify-API liefert seit Ende 2024 für neue Apps keine BPM/Tonart-Daten mehr. Klangbild hört deshalb einfach den Ton mit:
