@@ -240,20 +240,32 @@ function detStep(D,mag,hz,dt){
     if(el.id==='voice')lvl+=10*Math.log10(Math.max(0.05,1-bs[0].flat));
     const z=(F-s.m)/(Math.sqrt(s.v)+1e-4);let hit=false,ok=true;
     // Kick: Tiefen-Onset plus kurzer Anschlag-Klick im Hochmittenband (unterscheidet sie von Basstönen)
-    if(el.id==='kick'){D.kickF=F;const hf=band(1500,5000).fl,hz2=(hf-D.hm)/(Math.sqrt(D.hv)+1e-4);D.hm+=a*(hf-D.hm);D.hv+=a*((hf-D.hm)**2-D.hv);ok=hz2>0.8}
+    if(el.id==='kick'){D.kickF=F;const hf=band(1500,5000).fl,hz2=(hf-D.hm)/(Math.sqrt(D.hv)+1e-4);D.hm+=a*(hf-D.hm);D.hv+=a*((hf-D.hm)**2-D.hv);ok=hz2>0.8;let cs=0,cw=0;for(let k=Math.max(1,Math.round(30/hz));k<=Math.round(250/hz);k++){const p=mag[k]*mag[k];cs+=p*k*hz;cw+=p}D.kc=cw>0?cs/cw:0}
     // Snare: Rauschanteil muss stärker anspringen als das Kick-Band, sonst ist es nur der Klick der Kick
     const dE=Math.max(0,E-(s.pe||0));s.pe=E;if(el.id==='kick')D.kdE=dE;
     // Snare/Clap: rauschhaft (hohe spektrale Flachheit, trennt sie von Melodie-Anschlägen); fällt sie mit einer Kick zusammen,
     // muss ihr Energiesprung im Hochmittenband im Verhältnis zur Kick groß genug sein (sonst ist es nur der Kick-Klick)
-    if(el.id==='snare'){ok=bs[0].flat>0.12;if(ok&&D.t-D.st[0].last<0.035)ok=10*Math.log10((dE+1e-14)/(D.kdE+1e-14))+25*bs[0].flat>-19}
+    if(el.id==='snare'){const hE=band(6000,11000).e,hdE=Math.max(0,hE-(D.hpe||0));D.hpe=hE;ok=bs[0].flat>0.12&&dE>0.5*hdE;s.kk=false;if(ok&&D.t-D.st[0].last<0.035&&10*Math.log10((dE+1e-14)/(D.kdE+1e-14))+25*bs[0].flat<-6){ok=false;s.kk=true}}
     s.pk*=Math.exp(-dt/3);
-    if(el.tr){if(!s.on&&ok&&z>2.2&&F>0.015&&F>0.4*s.pk&&lvl>-80&&D.t-s.last>el.refr){hit=true;s.on=true;s.last=D.t;s.env=Math.min(1,0.45+z/10);s.pk=Math.max(s.pk,F)}else if(z<0.8)s.on=false}
+    if(el.tr){const fire=(zz,FF)=>{hit=true;s.on=true;s.last=D.t;s.env=Math.min(1,0.45+zz/10);s.pk=Math.max(s.pk,FF)},pre=Math.min(...s.hist.slice(0,-1),E);
+      // Unsichere Fälle kurz (bis 90 ms) beobachten: Kick ohne Klick zählt, wenn die Tonhöhe der Tiefen fällt oder sie schnell ausklingt (sonst Basston);
+      // Snare gleichzeitig mit der Kick zählt, wenn ihr Rauschen nach 35 ms noch da ist (sonst nur Kick-Klick)
+      if(s.pend){const q=s.pend,age=D.t-q.t;
+        if(el.id==='kick'&&D.kc<140&&(D.kc<q.c*0.88||E<q.E*0.25)){fire(q.z,q.F);s.pend=null}
+        else if(el.id==='snare'&&age>=0.035){if(E-q.pre>0.12*(q.E-q.pre))fire(q.z,q.F);s.pend=null}
+        else if(age>0.09)s.pend=null}
+      const base=!hit&&!s.on&&!s.pend&&z>(el.id==='hat'?1.2:2.2)&&F>0.015&&F>(el.id==='hat'?0.15:0.4)*s.pk&&lvl>-80&&D.t-s.last>el.refr;
+      if(base&&ok)fire(z,F);
+      else if(base&&el.id==='kick'&&E>3*pre)s.pend={t:D.t,E,c:D.kc,z,F};
+      else if(base&&el.id==='snare'&&s.kk)s.pend={t:D.t,E,pre,z,F};
+      // wieder scharf, wenn der Fluss fällt (bei dichten Hi-Hats sinkt z selten unter 0,8)
+      if(s.on&&!hit&&(z<0.8||(el.id==='hat'&&F<0.5*s.lastF)))s.on=false;if(hit)s.lastF=F}
     s.m+=a*(F-s.m);s.v+=a*((F-s.m)**2-s.v);s.lm+=al*(lvl-s.lm);s.lv+=al*((lvl-s.lm)**2-s.lv);
     s.env*=Math.exp(-dt*(el.dec||4));loud[i]=lvl+el.w;
     nov[i]=el.tr?s.env:Math.max(0,Math.min(1,(lvl-s.lm)/(2*Math.sqrt(s.lv)+1e-3)+0.5));
     out.hit[i]=hit;out.str[i]=s.env;out.lvl[i]=lvl});
   const mx=Math.max(...loud),k2=Math.exp(-dt/0.25);
-  EL.forEach((el,i)=>{const s=D.st[i],share=loud[i]<-85?0:10**((loud[i]-mx)/20),raw=el.tr?share*nov[i]:share*(0.35+0.65*nov[i]);
+  out.sh=[];EL.forEach((el,i)=>{const s=D.st[i],share=loud[i]<-85?0:10**((loud[i]-mx)/20),raw=el.tr?share*nov[i]:share*(0.35+0.65*nov[i]);out.sh[i]=share;
     s.p=raw>s.p?raw:s.p*k2+raw*(1-k2);out.prom[i]=s.p});
   D.prev.set(lg);let dom=0;out.prom.forEach((p,i)=>{if(p>out.prom[dom])dom=i});out.dom=out.prom[dom]>0.08?dom:-1;return out;
 }
@@ -302,6 +314,58 @@ function track(o,fps,bpm){
   const out=[];while(t>=0){out.push(t);t=bk[t]}return out.reverse();
 }
 
+// ---------- Schlagzeug-Erkennung für Dateien (mit Blick nach vorn) ----------
+// 1. Spektrogramm in ~1/6-Oktav-Bändern, 11,6 ms Raster. 2. Harmonisch/perkussiv-Trennung per Medianfilter:
+// gehaltene Töne (Bass, Flächen, Gitarren, Gesang) sind waagrechte Linien, Schläge senkrechte. Snare und Hi-Hat werden nur im perkussiven Teil gesucht.
+// 3. Kick: Tiefen-Onset, der wie eine Kick klingt (Tonhöhe fällt ab oder Tiefen klingen schnell aus), nicht wie ein neuer Basston.
+// 4. Spitzen über einer gleitenden Schwelle aus Median und 90-%-Wert der Umgebung, damit leise Teile und dichte Hi-Hats nicht untergehen.
+async function percDetect(x,sr,prog){
+  const hop=256,N=1024,fps=sr/hop,F=plan(N),hz=sr/N,nF=Math.max(1,Math.floor((x.length-N)/hop)+1),off=(N/2)/sr;
+  const ed=[];for(let k=1;k<10;k++)ed.push([k,k]);for(let lo=10;lo<N/2;){const hi=Math.min(N/2-1,Math.max(lo,Math.round(lo*2**(1/6))-1));ed.push([lo,hi]);lo=hi+1}
+  const nb=ed.length,M=new Float32Array(nF*nb),cen=new Float32Array(nF),sub=new Float32Array(nF),bF=f=>ed.findIndex(([a,b])=>b*hz>=f);
+  for(let t=0;t<nF;t++){if(t%3000===0){prog&&prog(t/nF*0.5);await tick()}const m=F.run(x,t*hop);let cs=0,cw=0;
+    for(let b=0;b<nb;b++){let s=0;for(let k=ed[b][0];k<=ed[b][1];k++)s+=m[k]*m[k];M[t*nb+b]=Math.sqrt(s)/N}
+    for(let k=1;k<=11;k++){const p=m[k]*m[k];cs+=p*k*hz;cw+=p}cen[t]=cw>0?cs/cw:0;sub[t]=cw}
+  // Harmonisch/perkussiv: Median über die Zeit (±8 Raster) gegen Median über die Frequenz (±3 Bänder)
+  const Hm=new Float32Array(nF*nb),Pm=new Float32Array(nF*nb),wb=new Float32Array(17),w={length:0,push(v){let i=this.length++;while(i>0&&wb[i-1]>v){wb[i]=wb[i-1];i--}wb[i]=v}},med=a=>wb[a.length>>1];
+  for(let b=0;b<nb;b++)for(let t=0;t<nF;t++){w.length=0;for(let j=Math.max(0,t-8);j<=Math.min(nF-1,t+8);j++)w.push(M[j*nb+b]);Hm[t*nb+b]=med(w)}
+  prog&&prog(0.7);await tick();
+  for(let t=0;t<nF;t++)for(let b=0;b<nb;b++){w.length=0;for(let j=Math.max(0,b-3);j<=Math.min(nb-1,b+3);j++)w.push(M[t*nb+j]);const p=med(w),h=Hm[t*nb+b],v=M[t*nb+b];Pm[t*nb+b]=v*p*p/(p*p+h*h+1e-20)}
+  const L=(A,c)=>{const o=new Float32Array(A.length);for(let i=0;i<A.length;i++)o[i]=Math.log1p(c*A[i]);return o},LM=L(M,3000),LP=L(Pm,3000);
+  const flux=(Lg,f0,f1,lag)=>{const b0=Math.max(0,bF(f0)),b1=bF(f1)<0?nb-1:bF(f1),o=new Float32Array(nF);for(let t=lag;t<nF;t++){let s=0;for(let b=b0;b<=b1;b++){let pv=Lg[(t-lag)*nb+b];if(b>b0)pv=Math.max(pv,Lg[(t-lag)*nb+b-1]);if(b<b1)pv=Math.max(pv,Lg[(t-lag)*nb+b+1]);const d=Lg[t*nb+b]-pv;if(d>0)s+=d}o[t]=s/(b1-b0+1)}return o};
+  const eng=(A,f0,f1,t)=>{let s=0;for(let b=Math.max(0,bF(f0)),b1=bF(f1)<0?nb-1:bF(f1);b<=b1;b++)s+=A[t*nb+b]**2;return s};
+  const ok=flux(LM,30,160,2),os=flux(LP,1200,6000,2),oh=flux(LP,6000,11000,1);
+  // gleitende Schwelle: Median und 90-%-Wert der Umgebung, alle 8 Raster berechnet
+  const thr=(o,k,win)=>{const W=Math.round(win*fps),s=8,ns=Math.ceil(nF/s),md=new Float32Array(ns),hi=new Float32Array(ns);
+    for(let i=0;i<ns;i++){const c=i*s,a=Array.from(o.subarray(Math.max(0,c-W),Math.min(nF,c+W))).sort((p,q)=>p-q);md[i]=a[a.length>>1]||0;hi[i]=a[Math.floor(a.length*0.9)]||0}
+    let gm=0;for(let i=0;i<nF;i++)gm=Math.max(gm,o[i]);const r=new Float32Array(nF),n90=new Float32Array(nF);
+    for(let t=0;t<nF;t++){const i=Math.min(ns-1,Math.floor(t/s));r[t]=Math.max(md[i]+k*(hi[i]-md[i]),0.03*gm);n90[t]=Math.max(hi[i],0.08*gm)}return{r,n90}};
+  const pick=(o,T,refr,test)=>{const out=[],rw=3;let last=-1e9;
+    for(let t=1;t<nF-1;t++){if(o[t]<T.r[t])continue;let mx=true;for(let j=Math.max(0,t-rw);j<=Math.min(nF-1,t+rw);j++)if(o[j]>o[t]||(o[j]===o[t]&&j<t)){mx=false;break}
+      if(!mx||(t-last)/fps<refr)continue;if(test&&!test(t))continue;last=t;
+      // Zeit zwischen zwei Rastern verfeinern (Parabel durch die Spitze)
+      const a=o[t-1],b=o[t],c=o[t+1],d=a-2*b+c,dt=d<0?Math.max(-0.5,Math.min(0.5,0.5*(a-c)/d)):0;
+      out.push([(t+dt)/fps+off,Math.min(1,0.35+0.65*b/T.n90[t])])}return out};
+  // Kick vs. Basston: Tonhöhe fällt (Schwerpunkt der Tiefen sinkt) oder die Tiefen klingen rasch aus, und die Tiefen springen deutlich an
+  const kickTest=t=>{const a=Math.min(nF-1,t+1),b=Math.min(nF-1,t+6),c=Math.min(nF-1,t+12),drop=cen[a]>0&&cen[b]>0?cen[a]/cen[b]:1,dec=sub[c]/(Math.max(sub[a],sub[t])+1e-20),pre=sub[Math.max(0,t-3)];
+    return Math.max(sub[a],sub[t])>3*pre&&cen[a]<165&&((cen[b]<115&&(drop>1.05||dec<0.1))||(cen[a]<95&&dec<0.15))};
+  // Snare vs. Kick-Klick und offene Hi-Hat: Rauschen hält etwas an und reicht in die Mitten
+  // Flachheit der neu hinzugekommenen Energie (1,2–6 kHz): Rauschen (Snare) ist flach, ein neuer Ton (Lead, Gesang) spitz
+  const newFlat=t=>{const k0=Math.round(1200/hz),k1=Math.round(6000/hz),a=Float32Array.from(F.run(x,Math.max(0,t-2)*hop)),b=F.run(x,Math.min(nF-1,t+1)*hop);let ls=0,s=0,c=0;
+    for(let k=k0;k<=k1;k++){const d=Math.max(0,b[k]*b[k]-a[k]*a[k])+1e-12;ls+=Math.log(d);s+=d;c++}return Math.exp(ls/c)/(s/c)};
+  const snTest=t=>{const a=Math.min(nF-1,t+1),c=Math.min(nF-1,t+4),m0=eng(Pm,1200,6000,a)+1e-20,m1=eng(Pm,1200,6000,c),h0=eng(Pm,6000,11000,a)+1e-20;
+    const rel=os[t]/sT.n90[t],kk=kick.some(k=>Math.abs(k[0]-off-t/fps)<0.03);return rel>1.6&&m0/h0>0.6&&m0/h0<300&&newFlat(t)>0.02&&m1/m0>0.012&&(!kk||rel>3.5||m1/m0>0.12)};
+  const kick=pick(ok,thr(ok,0.25,1),0.09,kickTest),sT=thr(os,0.3,1.5),snare=pick(os,sT,0.08,snTest),hat=pick(oh,thr(oh,0.15,1),0.05);
+  // Snares eines Songs sind ähnlich laut: zerfallen die Kandidaten klar in eine laute und eine leise Gruppe (Abstand > 6 dB),
+  // ist die leise Gruppe meist Kick-Klick, Gitarrenanschlag oder Hi-Hat-Rest und fällt weg
+  const keepLoud=(H,lev,gap,glob)=>{if(H.length<8)return H;const v0=H.map(h=>10*Math.log10(lev(Math.min(nF-2,Math.round((h[0]-off)*fps)))+1e-20)),v=v0.map((x,i)=>{let m=-1e9;H.forEach((h,j)=>{if(Math.abs(h[0]-H[i][0])<1.6)m=Math.max(m,v0[j])});return x-m});
+    let lo=Math.min(...v),hi=Math.max(...v);for(let it=0;it<20;it++){const A=v.filter(x=>Math.abs(x-lo)<=Math.abs(x-hi)),B=v.filter(x=>Math.abs(x-lo)>Math.abs(x-hi));if(!A.length||!B.length)break;lo=A.reduce((a,b)=>a+b)/A.length;hi=B.reduce((a,b)=>a+b)/B.length}
+    // zusätzlich: deutlich leiser als die typischen Treffer des ganzen Songs (z. B. Anschläge im Breakdown) fällt weg
+    const srt=[...v0].sort((a,b)=>b-a),ref=srt[Math.floor(srt.length*0.25)],cut=hi-lo<gap?-1e9:(lo+hi)/2;return H.filter((h,i)=>v[i]>=cut&&v0[i]>=ref-glob)};
+  const sn=keepLoud(snare,t=>eng(Pm,1200,6000,t+1),6,15),kk=keepLoud(kick,t=>Math.max(sub[t],sub[t+1]),8,24),hh=keepLoud(hat,t=>eng(Pm,6000,11000,t+1),99,18);
+  return{kick:kk,snare:sn,hat:hh};
+}
+
 // ---------- Offline analysis of the whole song ----------
 async function analyze(buf){
   const prog=$('prog'),bar=prog.firstElementChild;prog.style.display='block';const P=p=>bar.style.width=(p*100).toFixed(0)+'%';
@@ -312,16 +376,27 @@ async function analyze(buf){
   // onset, low-band onset and colour bands per 20 ms frame
   const hop=Math.round(sr2/50),fps=sr2/hop,N=1024,F=plan(N),hz=sr2/N,nF=Math.max(1,Math.floor((len-N)/hop)+1);
   const on=new Float32Array(nF),lo=new Float32Array(nF),bands=new Float32Array(nF*3),pk=new Float32Array(nF),rm=new Float32Array(nF),prev=new Float32Array(N/2);
-  const kb=Math.round(150/hz),k1=Math.round(250/hz),k2=Math.round(2500/hz),tot=[0,0,0],D=makeDet(),nm=new Float32Array(N/2),NE=EL.length,prom=new Float32Array(nF*NE),dom=new Int8Array(nF),hits=EL.map(()=>[]),offT=(N/2)/sr2;
+  const kb=Math.round(150/hz),k1=Math.round(250/hz),k2=Math.round(2500/hz),tot=[0,0,0],D=makeDet(),nm=new Float32Array(N/2),NE=EL.length,prom=new Float32Array(nF*NE),dom=new Int8Array(nF),shr=new Float32Array(nF*NE),hits=EL.map(()=>[]),offT=(N/2)/sr2;
   for(let t=0;t<nF;t++){
     const m=F.run(x,t*hop);let fl=0,lf=0,e0=0,e1=0,e2=0;
     for(let k=1;k<N/2;k++){const v=Math.log1p(100*m[k]),d=v-prev[k];prev[k]=v;if(d>0){fl+=d;if(k<=kb)lf+=d}const p=m[k]*m[k];if(k<k1)e0+=p;else if(k<k2)e1+=p;else e2+=p}
-    for(let k=0;k<N/2;k++)nm[k]=m[k]/N;const R=detStep(D,nm,hz,1/fps);for(let e=0;e<NE;e++){prom[t*NE+e]=R.prom[e];if(R.hit[e])hits[e].push([t/fps+offT,R.str[e]])}dom[t]=R.dom;
+    for(let k=0;k<N/2;k++)nm[k]=m[k]/N;const R=detStep(D,nm,hz,1/fps);for(let e=0;e<NE;e++){prom[t*NE+e]=R.prom[e];shr[t*NE+e]=R.sh[e];if(R.hit[e])hits[e].push([t/fps+offT,R.str[e]])}dom[t]=R.dom;
     on[t]=fl;lo[t]=lf;bands[t*3]=e0;bands[t*3+1]=e1;bands[t*3+2]=e2;tot[0]+=e0;tot[1]+=e1;tot[2]+=e2;
     let mx=0,ss=0;for(let i=t*hop,e=Math.min(len,i+hop);i<e;i++){const v=Math.abs(x[i]);if(v>mx)mx=v;ss+=x[i]*x[i]}pk[t]=mx;rm[t]=Math.sqrt(ss/hop);
     if(t%500===0){P(t/nF*0.55);await tick()}
   }
-  const o=normOnset(on),T=tempo(o,fps),fr=track(o,fps,T.bpm),off=(N/2)/sr2;
+  // Schlagzeug mit der genaueren Datei-Erkennung neu bestimmen und die Auffälligkeit der perkussiven Klänge daraus neu berechnen
+  const dsHits=hits.map(h=>h.slice()),PD=await percDetect(x,sr2,q=>P(0.55+0.05*q));
+  EL.forEach((el,e)=>{if(!PD[el.id])return;const H=hits[e]=PD[el.id],k2=Math.exp(-1/fps/0.25);let j=0,env=0,lt=-9,ls=0,p=0;
+    for(let t=0;t<nF;t++){const tc=t/fps+offT;while(j<H.length&&H[j][0]<=tc){lt=H[j][0];ls=H[j][1];j++}env=ls*Math.exp(-(tc-lt)*(el.dec||4));const raw=shr[t*NE+e]*env;p=raw>p?raw:p*k2+raw*(1-k2);prom[t*NE+e]=p}});
+  for(let t=0;t<nF;t++){let b=0;for(let e=1;e<NE;e++)if(prom[t*NE+e]>prom[t*NE+b])b=e;dom[t]=prom[t*NE+b]>0.08?b:-1}
+  const o=normOnset(on),T=tempo(o,fps);
+  // Halbes/doppeltes Tempo auflösen: Die Snare liegt meist auf 2 und 4, also zwei Beats auseinander (Backbeat).
+  // Ist der Snare-Abstand regelmäßig, wird von Tempo, halbem und doppeltem Tempo das gewählt, das dazu passt.
+  {const sn=hits[2].map(h=>h[0]),iv=[];for(let i=1;i<sn.length;i++)iv.push(sn[i]-sn[i-1]);
+   if(iv.length>=8){const spb=60/T.bpm,c=[0.5,1,2].map(m=>{const two=2*spb/m;return iv.filter(v=>Math.abs(v/two-1)<0.06).length});
+     const best=c.indexOf(Math.max(...c));if(best!==1&&c[best]>=0.4*iv.length&&c[best]>1.5*c[1]){const nb=T.bpm*[0.5,1,2][best];if(nb>=60&&nb<=200)T.bpm=nb}}}
+  const fr=track(o,fps,T.bpm),off=(N/2)/sr2;
   const beats=fr.map(t=>t/fps+off);
   const ph=[0,0,0,0];fr.forEach((t,i)=>ph[i%4]+=lo[t]);let down=ph.indexOf(Math.max(...ph));
   // refine BPM from beat grid (median interval)
@@ -342,7 +417,7 @@ async function analyze(buf){
   P(0.88);await tick();
   const lufs=await loudness(buf);P(1);
   setTimeout(()=>prog.style.display='none',400);
-  return {fps,beats,down,bpm,conf:T.conf,key,chroma,lufs,peak,pk,rm,bands,tot,dur:buf.duration,hop,sr2,prom,dom,hits,off:offT};
+  return {fps,beats,down,bpm,conf:T.conf,key,chroma,lufs,peak,pk,rm,bands,tot,dur:buf.duration,hop,sr2,prom,dom,hits,dsHits,off:offT};
 }
 // Für Dateien: Hauptklang pro Takt am Beat-Raster. Nur Treffer auf einem Beat zählen voll (daneben 10 %),
 // gewechselt wird nur auf einem Taktanfang, und nur wenn ein anderer Klang mehrere Takte in Folge klar vorne liegt.
@@ -879,7 +954,7 @@ document.addEventListener('keydown',e=>{if(e.target.matches('input,select'))retu
 ['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();document.body.classList.add('drag')}));
 ['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();if(t==='drop'||!e.relatedTarget)document.body.classList.remove('drag')}));
 document.addEventListener('drop',e=>openFile(e.dataTransfer.files[0]));
-window.__S=S;
+window.__S=S;window.__T={percDetect,analyze,EL,ensureCtx,computeMain};
 requestAnimationFrame(frame);
 }
 </script>
