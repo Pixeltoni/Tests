@@ -112,6 +112,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font:inherit}
       <div class="tools">
         <button class="btn on" data-mode="stage">Bühne</button>
         <button class="btn" data-mode="ens">Ensemble</button>
+        <button class="btn" data-mode="tunnel">Tunnel</button>
         <button class="btn" data-mode="bars">Balken</button>
         <button class="btn" data-mode="ring">Kreis</button>
         <button class="btn" data-mode="scope">Welle</button>
@@ -186,7 +187,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font:inherit}
       <div class="chroma" id="chroma"></div>
     </div>
   </section>
-  <footer><kbd>Leertaste</kbd> Play/Pause · <kbd>←</kbd> <kbd>→</kbd> 5 s springen · <kbd>1</kbd>–<kbd>5</kbd> Ansicht wechseln · <kbd>F</kbd> oder Doppelklick Vollbild</footer>
+  <footer><kbd>Leertaste</kbd> Play/Pause · <kbd>←</kbd> <kbd>→</kbd> 5 s springen · <kbd>1</kbd>–<kbd>6</kbd> Ansicht wechseln · <kbd>F</kbd> oder Doppelklick Vollbild</footer>
 </main>
 
 <script>
@@ -413,7 +414,7 @@ function pause(){if(!S.playing)return;S.offset=now();stopSrc();S.playing=false;u
 function seek(t){if(!S.buf)return;const was=S.playing;if(was){stopSrc();S.playing=false}S.offset=Math.max(0,Math.min(S.buf.duration-0.01,t));if(was)play();syncBeat()}
 function ui(){$('play').textContent=S.playing?'❚❚':'▶';$('play').setAttribute('aria-label',S.playing?'Pause':'Abspielen');$('play').disabled=!S.buf}
 function lastIdx(arr,t,get){let lo=0,hi=arr.length;while(lo<hi){const m=(lo+hi)>>1;if(get(arr[m])<=t)lo=m+1;else hi=m}return lo-1}
-function syncBeat(){const t=now();S.bi=lastIdx(S.A?S.A.beats:[],t,x=>x);S.hp=EL.map((_,e)=>lastIdx(S.A?S.A.hits[e]:[],t,x=>x[0]))}
+function syncBeat(){if(FX.tun)FX.tun.sh={};const t=now();S.bi=lastIdx(S.A?S.A.beats:[],t,x=>x);S.hp=EL.map((_,e)=>lastIdx(S.A?S.A.hits[e]:[],t,x=>x[0]))}
 
 async function loadBuffer(buf,name){
   pause();stopMic();S.buf=buf;S.offset=0;S.A=null;$('fname').textContent=name;$('empty').style.display='none';ui();
@@ -506,9 +507,11 @@ function drawOverview(){
 // Puls der Bühne kommt aus dem Tempo-Raster: jeder Beat, Taktanfänge stärker, in der Farbe des Hauptklangs
 function onBeat(down){const mi=S.R&&S.R.main>=0?S.R.main:0,col=EL[mi].col;S.pulse=1;FX.kick=Math.max(FX.kick,down?1:0.7);FX.rings.push({r:0,a:down?1:0.6,c:col});
   if(down)for(let i=0;i<16;i++){const a=Math.random()*6.283,v=0.3+Math.random()*0.5;FX.parts.push({x:0,y:0,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1,dc:1.4,c:col,s:2+Math.random()*2.5})}}
-const FX={parts:[],rings:[],flash:0,kick:0,seed:0,notes:[],env:EL.map(()=>0),zr:[],zp:[]};
+const FX={tun:{p:0,n:0,rot:0,rv:0,boost:0,sp:[],flash:0},parts:[],rings:[],flash:0,kick:0,seed:0,notes:[],env:EL.map(()=>0),zr:[],zp:[]};
 function fire(e,st){const id=EL[e].id,col=EL[e].col,main=S.R&&S.R.main===e;
   FX.env[e]=Math.max(FX.env[e],0.5+0.5*st);
+  {const T=FX.tun;if(id==='kick'){T.boost=Math.max(T.boost,0.6+0.6*st);T.flash=1}else if(id==='snare')T.rv+=(Math.random()<0.5?-1:1)*(0.9+0.6*st);
+   else if(id==='hat')for(let i=0;i<3;i++)T.sp.push({a:Math.random()*6.283,z:9+Math.random()*3,c:Math.random()<0.5?0:1});if(T.sp.length>200)T.sp.splice(0,T.sp.length-200)}
   if(id==='kick')FX.zr.push({r:0,a:1});
   if(id==='hat')for(let i=0;i<8;i++)FX.zp.push({a:Math.random()*6.283,r:0,vr:0.03+Math.random()*0.06,l:1,s:1+Math.random()*1.8});
   if(FX.zp.length>400)FX.zp.splice(0,FX.zp.length-400);
@@ -561,6 +564,50 @@ function drawEns(W,H,d,dt,n,sr,ts){
   const lg=[[iK,'Kern'],[iB,'Ring'],[iV,'Band'],[iS,'Strahlen'],[iH,'Funken']];cx.font=`600 ${(nar?11:12)*d}px Manrope,sans-serif`;cx.textAlign='left';
   lg.forEach(([e,t],k)=>{const y=H-(lg.length-k)*(nar?15:18)*d-6*d,v=EL[e].tr?FX.env[e]:e===iV?vV:vB;cx.globalAlpha=0.55+0.45*Math.min(1,v*1.5);cx.fillStyle=EL[e].col;cx.beginPath();cx.arc(16*d,y-4*d,4*d,0,7);cx.fill();cx.fillText(nar?t+' · '+EL[e].name.split(' /')[0]:t+' · '+EL[e].name,26*d,y);cx.globalAlpha=1});
 }
+// ---------- Tunnel: Neon-Tunnel nach dem Referenzvideo ----------
+// Symmetrische Neon-Bögen mit weißem Kern und farbigem Glühen fliegen im Tempo auf dich zu. Form und Farbe wechseln alle 4 Takte
+// (Kreis, Sechseck, Quadrat, Dreieck · Cyan, Magenta, Weiß-Pink, Blau). Kick = Schub und dicke, grell leuchtende Bögen vorne,
+// Snare = Drehimpuls, Hi-Hat = Kometen, Bass = Tunnelweite, Melodie = Blitzlinie entlang der Form.
+const TSHAPES=[0,6,4,3],TPALS=[['34,230,255','120,180,255'],['255,43,214','190,80,255'],['255,180,240','255,90,200'],['80,140,255','34,230,255']];
+const hrand=(i,k)=>{const x=Math.sin(i*127.1+k*311.7)*43758.5453;return x-Math.floor(x)};
+function shapePt(u,r,tw,N){if(!N){const a=tw+u*6.2832;return[Math.cos(a)*r,Math.sin(a)*r]}
+  const f=((u%1)+1)%1*N,k=Math.floor(f),t=f-k,a0=tw+k/N*6.2832,a1=tw+(k+1)/N*6.2832;return[(Math.cos(a0)*(1-t)+Math.cos(a1)*t)*r,(Math.sin(a0)*(1-t)+Math.sin(a1)*t)*r]}
+function drawTunnel(W,H,d,dt,n,sr,ts){
+  const T=FX.tun,R=S.R,I=id=>EL.findIndex(e=>e.id===id),iB=I('bass'),iV=I('voice');
+  cx.fillStyle='#04070f';cx.fillRect(0,0,W,H);
+  const bpm=(S.A&&S.A.bpm)||S.liveBpm||120,run=S.playing||!!S.mic;
+  const avgB=(f0,f1)=>{let s2=0,c=0;for(let k=Math.round(binOf(f0,n,sr));k<=Math.round(binOf(f1,n,sr));k++){s2+=Math.max(0,(S.fd[k]+90)/75);c++}return c?s2/c:0};
+  const vB=Math.min(1,Math.max(R?R.prom[iB]||0:0,avgB(30,250)*1.3)),vV=Math.min(1,Math.max(R?R.prom[iV]||0:0,avgB(300,3500)*1.6));
+  // Abschnitt (alle 4 Takte) aus dem Beat-Raster
+  const beatNo=S.A?Math.max(0,S.bi-S.A.down):S.live?S.live.beats:0,sec=Math.floor(beatNo/16);
+  T.boost*=Math.exp(-dt*3);T.flash*=Math.exp(-dt*5);T.rv*=Math.exp(-dt*2.5);
+  if(run){T.p+=dt*(bpm/60)*0.5*(1+1.5*T.boost);T.rot+=dt*(0.12+T.rv)}
+  while(T.p>=1){T.p-=1;T.n++}
+  T.sh=T.sh||{};const DEPTH=14;for(let i=1;i<=DEPTH;i++){const id=T.n+i;if(T.sh[id]==null)T.sh[id]=sec}for(const k in T.sh)if(k<T.n)delete T.sh[k];
+  const cX=W/2,cY=H/2,m=Math.max(W,H)*0.5*(1+0.08*vB),proj=z=>m*0.55/z;
+  cx.globalCompositeOperation='lighter';cx.lineCap='round';cx.lineJoin='round';
+  const stroke=(pts,col,a,w,hot)=>{const path=()=>{cx.beginPath();pts.forEach((q,k)=>k?cx.lineTo(cX+q[0],cY+q[1]):cx.moveTo(cX+q[0],cY+q[1]))};
+    cx.strokeStyle=`rgba(${col},${a*0.18})`;cx.lineWidth=w*5;path();cx.stroke();cx.strokeStyle=`rgba(${col},${a*0.6})`;cx.lineWidth=w*2;path();cx.stroke();
+    cx.strokeStyle=hot?`rgba(255,255,255,${a})`:`rgba(${col},${a})`;cx.lineWidth=w*(hot?0.9:1);path();cx.stroke()};
+  for(let i=DEPTH;i>=1;i--){const z=i-T.p;if(z<0.3)continue;const id=T.n+i,sc=T.sh[id],N=TSHAPES[sc%4],pal=TPALS[sc%4],col=pal[id%2],r=proj(z),tw=T.rot+z*0.18;
+    const fade=Math.min(1,(DEPTH-z)/5)*Math.min(1,(z-0.3)*2.5),near=z<2.6,kick=near?T.flash:0,w=Math.max(0.7,(2.6+16*kick)/z)*d;
+    const sym=2+Math.floor(hrand(id,1)*2),len=0.06+hrand(id,2)*0.16,u0=hrand(id,3);
+    for(let k=0;k<sym;k++){const a=u0+k/sym,pts=[];for(let j=0;j<=14;j++)pts.push(shapePt(a+len*j/14,r,tw,N));
+      if(kick>0.15){cx.strokeStyle=`rgba(${col},${0.1*kick*fade})`;cx.lineWidth=w*9;cx.beginPath();pts.forEach((q,j)=>j?cx.lineTo(cX+q[0],cY+q[1]):cx.moveTo(cX+q[0],cY+q[1]));cx.stroke()}
+      stroke(pts,col,(0.45+0.55*kick)*fade,w,z<5);
+      // Kometenkopf am Ende mancher Bögen
+      if(id%3===0&&z<7){const q=pts[pts.length-1],rr=Math.max(1.5,5/z)*d*(1+kick);const g=cx.createRadialGradient(cX+q[0],cY+q[1],0,cX+q[0],cY+q[1],rr*4);g.addColorStop(0,`rgba(255,255,255,${fade})`);g.addColorStop(0.3,`rgba(${col},${0.6*fade})`);g.addColorStop(1,`rgba(${col},0)`);cx.fillStyle=g;cx.beginPath();cx.arc(cX+q[0],cY+q[1],rr*4,0,7);cx.fill()}}}
+  // Melodie: zuckende Blitzlinie entlang der aktuellen Form, nah an der Kamera
+  if(vV>0.06){const N=TSHAPES[sec%4],col=TPALS[sec%4][0],r=proj(1.15),tw=T.rot*0.6,pts=[];
+    for(let j=0;j<=120;j++){const u=j/120,k=Math.round(binOf(300*(3500/300)**(Math.abs(u-0.5)*2),n,sr)),amp=Math.max(0,(S.fd[k]+90)/75),q=shapePt(u,r*(1+(Math.random()-0.5)*0.05*amp*(0.5+vV)),tw,N);pts.push(q)}
+    stroke(pts,col,Math.min(0.8,vV),1*d,false)}
+  // Hi-Hat: Kometen, die auf dich zufliegen
+  T.sp=T.sp.filter(q=>(run?(q.z-=dt*(9+6*T.boost)):0,q.z>0.35));
+  T.sp.forEach(q=>{const N=TSHAPES[sec%4],col=TPALS[sec%4][q.c],r0=proj(q.z),r1=proj(q.z+0.7),tw=T.rot+q.z*0.18,a=q.a/6.2832,p0=shapePt(a,r0*0.92,tw,N),p1=shapePt(a,r1*0.92,tw,N),f=Math.min(1,(12-q.z)/3);
+    stroke([p1,p0],col,f,Math.max(0.8,2.2/q.z)*d,true)});
+  cx.globalCompositeOperation='source-over';
+  const g=cx.createRadialGradient(cX,cY,0,cX,cY,m*0.22);g.addColorStop(0,'rgba(4,7,15,.85)');g.addColorStop(1,'rgba(4,7,15,0)');cx.fillStyle=g;cx.fillRect(0,0,W,H);
+}
 function drawStage(W,H,d,dt,n,sr,ts,vals,NB){
   const R=S.R,pr=i=>R?R.prom[i]||0:0,pb=pr(1),pv=pr(4),base=Math.min(W,H),cX=W/2,cY=H*0.5;
   FX.kick*=Math.exp(-dt*6);FX.flash*=Math.exp(-dt*9);
@@ -600,6 +647,7 @@ function drawHero(dt,ts){
   for(let i=0;i<NB;i++)S.caps[i]=Math.max(vals[i],S.caps[i]-dt*0.35);
   if(S.mode==='stage')drawStage(W,H,d,dt,n,sr,ts,vals,NB);
   else if(S.mode==='ens')drawEns(W,H,d,dt,n,sr,ts);
+  else if(S.mode==='tunnel')drawTunnel(W,H,d,dt,n,sr,ts);
   else if(S.mode==='bars'){
     const base=H*0.8,top=H*0.1,bw=W/NB,gap=Math.max(1,bw*0.22),boost=1+S.pulse*0.05;
     for(let i=0;i<NB;i++){const h=vals[i]**1.4*(base-top)*boost,x=i*bw+gap/2,col=freqColor(i/NB);
@@ -722,7 +770,7 @@ async function toggleFull(){const h=$('hero');if(h.classList.contains('full')){i
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&$('hero').classList.contains('full'))setFull(false)});
 let idleT=0;function idleKick(){const h=$('hero');h.classList.remove('idle');clearTimeout(idleT);if(h.classList.contains('full'))idleT=setTimeout(()=>h.classList.add('idle'),2500)}
 $('hero').addEventListener('pointermove',idleKick);
-function setMode(m){S.mode=m;$('now').style.visibility=m==='ens'?'hidden':'';document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('on',x.dataset.mode===m))}
+function setMode(m){S.mode=m;$('now').style.visibility=m==='ens'||m==='tunnel'?'hidden':'';document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('on',x.dataset.mode===m))}
 const seekAt=e=>{if(!S.buf)return;const r=wv.getBoundingClientRect();seek((e.clientX-r.left)/r.width*S.buf.duration)};
 let dragging=false;wv.addEventListener('pointerdown',e=>{dragging=true;wv.setPointerCapture(e.pointerId);seekAt(e)});wv.addEventListener('pointerup',()=>dragging=false);
 wv.addEventListener('pointermove',e=>{if(dragging&&!S.playing)seekAt(e)});
@@ -731,7 +779,7 @@ document.addEventListener('keydown',e=>{if(e.target.matches('input,select'))retu
   if(e.key==='Escape'&&$('hero').classList.contains('full')&&!document.fullscreenElement){setFull(false);return}
   if(e.key==='Escape'&&S.lock>=0){setLock(S.lock);return}
   if(e.code==='Space'){e.preventDefault();if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();S.playing?pause():play()}else if(e.key==='ArrowRight')seek(now()+5);else if(e.key==='ArrowLeft')seek(now()-5);
-  else if('12345'.includes(e.key)&&e.key.length===1)setMode(['stage','ens','bars','ring','scope'][+e.key-1])});
+  else if('123456'.includes(e.key)&&e.key.length===1)setMode(['stage','ens','tunnel','bars','ring','scope'][+e.key-1])});
 ['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();document.body.classList.add('drag')}));
 ['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();if(t==='drop'||!e.relatedTarget)document.body.classList.remove('drag')}));
 document.addEventListener('drop',e=>openFile(e.dataTransfer.files[0]));

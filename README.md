@@ -6,6 +6,7 @@ Eine einzelne HTML-Datei (`index.html`), die im Browser läuft. Keine Installati
 - **Was heraussticht:** erkennt live und für den ganzen Song einzelne Klänge (Kick, Bass, Snare/Clap, Hi-Hat/Becken, Melodie/Stimme/Flächen) und zeigt, welcher gerade am auffälligsten ist. Der **Hauptklang** richtet sich nach dem Tempo-Raster: Für Dateien wird er pro Takt entschieden, nur Treffer auf einem Beat zählen voll, und gewechselt wird nur auf einem Taktanfang (Taktanfänge werden über Akkordwechsel und Bass-Onsets bestimmt). Setzt der Beat-Träger einen ganzen Takt aus, übernimmt sofort der stärkste andere Klang. Der Puls der Bühne kommt aus den Beats, Taktanfänge sind stärker.
 - **Wechseltempo und manuelle Wahl:** Unter „Was heraussticht“ stellst du ein, wie träge der Hauptklang wechselt (Ruhig, Normal, Schnell). Tippst du auf einen Klang, wird er als Hauptklang fixiert. Nochmal tippen oder Esc schaltet zurück auf Automatik.
 - **Ensemble:** Ein einziges Objekt, dessen Teile fest je einem Klang gehören, deshalb muss nichts wechseln. Kern = Kick (mit Druckwellen), Ring = Bass (atmet mit dem Tiefenspektrum), Band = Melodie (in der Farbe des Leittons), Strahlen = Snare (gehen bei jedem Schlag auf), Funkenhülle = Hi-Hat. Eine Legende unten links zeigt die Zuordnung.
+- **Tunnel:** Neon-Tunnel nach dem Referenzvideo. Symmetrische Bögen mit weißem Kern und farbigem Glühen fliegen im Tempo auf dich zu. Form und Farbe wechseln alle 4 Takte (Kreis/Cyan, Sechseck/Magenta, Quadrat/Weiß-Pink, Dreieck/Blau). Kick = Schub und dicke, grelle Bögen vorne, Snare = Drehimpuls, Hi-Hat = Kometen, Bass = Tunnelweite, Melodie = zuckende Blitzlinie entlang der Form.
 - **Bühne:** jeder Klang hat seinen eigenen Effekt (Kick: Kern und Druckwellen, Snare: Blitz und Strahlen, Hi-Hats: Funken, Bass: Hügel am Boden, Melodie: Band in der Farbe des Leittons)
 - **Spuren** in der Songübersicht für Kick, Snare und Hi-Hat plus Streifen mit dem jeweils auffälligsten Klang
 - **Live-Visualisierung:** Spektrum als Balken (log. Frequenzachse, Peak-Kappen), Kreis-Ansicht mit Wellenform-Ring, stabiles Oszilloskop
@@ -21,7 +22,7 @@ Eine einzelne HTML-Datei (`index.html`), die im Browser läuft. Keine Installati
 ## Starten
 `index.html` im Browser öffnen (Chrome, Edge, Firefox, Safari). Für das Mikrofon die Seite über `http://localhost` oder HTTPS öffnen, z. B. `python3 -m http.server` und dann http://localhost:8000.
 
-Tastatur: Leertaste Play/Pause · ←/→ 5 s springen · 1–5 Ansicht wechseln · F oder Doppelklick aufs Bild: Vollbild (Steuerung blendet sich nach 2,5 s aus)
+Tastatur: Leertaste Play/Pause · ←/→ 5 s springen · 1–6 Ansicht wechseln · F oder Doppelklick aufs Bild: Vollbild (Steuerung blendet sich nach 2,5 s aus)
 
 ## Spotify analysieren
 Spotify-Audio ist DRM-geschützt, und die Spotify-API liefert seit Ende 2024 für neue Apps keine BPM/Tonart-Daten mehr. Klangbild hört deshalb einfach den Ton mit:
