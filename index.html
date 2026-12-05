@@ -90,6 +90,14 @@ input[type=range]{accent-color:var(--coral);width:90px}
 .lamps{display:grid;gap:4px;margin:8px 0 0;padding:0;list-style:none}.lamps li{display:flex;align-items:center;gap:8px;font-size:14px}.lamps li i{width:14px;height:14px;border-radius:50%;background:var(--line);flex:none;box-shadow:0 0 8px currentColor}.lamps li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lamps li button{appearance:none;background:none;border:0;color:var(--mute);font:13px Manrope,sans-serif;cursor:pointer;min-height:32px;padding:0 6px}.lamps li button:hover{color:var(--ink)}
 .lrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;font-size:13px;color:var(--mute)}.lrow .btn{min-height:34px;padding:0 10px;font-size:13px}
 footer{color:var(--mute);font-size:13px;text-align:center}
+.stems{display:grid;grid-template-columns:minmax(280px,380px) minmax(0,1fr);gap:18px;align-items:start}
+.stl{display:grid;gap:6px;margin-top:8px}.st{display:grid;grid-template-columns:12px minmax(0,1fr) 34px 34px 88px;align-items:center;gap:8px;font-size:14px}
+.st i{width:12px;height:12px;border-radius:50%}.st .nm{display:grid;gap:4px;min-width:0}.st .nm span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st .mt{height:5px;border-radius:3px;background:rgba(46,33,56,.8);overflow:hidden}.st .mt u{display:block;height:100%;width:0;border-radius:3px}
+.st button{appearance:none;min-height:32px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--mute);font:700 12px Manrope,sans-serif;cursor:pointer}
+.st button[aria-pressed=true]{color:#120a18;background:var(--gold);border-color:var(--gold)}.st button.mu[aria-pressed=true]{background:var(--coral);border-color:var(--coral)}
+.st input{width:100%}.stw{position:relative;height:150px}.stw canvas{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+@media(max-width:980px){.stems{grid-template-columns:minmax(0,1fr)}}
 kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font:inherit}
 @media(max-width:980px){.stage,.row2{grid-template-columns:minmax(0,1fr)}.rack{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}}
 @media(max-width:600px){.strip{grid-template-columns:auto minmax(0,1fr)}.vol{grid-column:1/-1}.m{grid-template-columns:7em minmax(0,1fr) 3.8em}.tools label.opt{display:none}#fname{max-width:100%;flex-basis:100%}}
@@ -163,6 +171,19 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font:inherit}
       <p class="sub">Farbe zeigt die Klangfarbe: <span style="color:var(--coral)">Bässe</span>, <span style="color:var(--lilac)">Mitten</span>, <span style="color:var(--gold)">Höhen</span>. Striche oben: Beats, lange Striche: Taktanfänge. Der dünne Streifen zeigt die Songteile: <span style="color:var(--lilac)">Breakdown</span>, <span style="color:var(--gold)">Aufbau</span>, <span style="color:var(--coral)">Drop und Höhepunkt</span>. Darunter die Spuren für <span style="color:var(--coral)">Kick</span>, <span style="color:#f4edf8">Snare</span> und <span style="color:var(--gold)">Hi-Hat</span>, ganz unten der jeweils auffälligste Klang.</p>
     </div>
     <div class="vol"><span class="time num" id="time">0:00 / 0:00</span> Lautstärke <input id="vol" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Lautstärke"></div>
+  </section>
+
+  <section class="panel">
+    <div class="head"><h2>Bestandteile</h2><small id="ststat">Trennung aus</small></div>
+    <div class="stems">
+      <div>
+        <div class="lrow"><button class="btn" id="ston" aria-pressed="false">Trennung an</button><span id="stlat"></span></div>
+        <div class="stl" id="stl"></div>
+        <p class="sub" id="sthint">Trennt die geladene Datei beim Abspielen in Drums, Bass, Gesang/Lead und Melodie/Rest. S = nur diese Spur, M = stumm. Alles auf 100 % klingt wie das Original.</p>
+      </div>
+      <div><div class="stw"><canvas id="stc" aria-label="Bestandteile über die Zeit, klicken zum Springen"></canvas></div>
+        <p class="sub" id="stsum">Lautstärke jedes Bestandteils über den ganzen Song, sobald eine Datei geladen ist.</p></div>
+    </div>
   </section>
 
   <section class="row2">
@@ -300,6 +321,108 @@ function mainStep(M,dt,hs,al,prom){
   return M.cur;
 }
 
+// ---------- Stem-Trennung (Drums, Bass, Gesang/Lead, Melodie/Rest) ----------
+// Kurzzeit-Spektrum (Stereo in einer komplexen FFT), pro Frequenz-Bin weiche Masken:
+// Schläge vs. gehaltene Töne über Medianfilter (Zeit gegen Frequenz), Bass = gehaltene Töne unter ~200 Hz,
+// Gesang/Lead = gehaltene Töne 150 Hz–10 kHz, die in der Stereo-Mitte liegen und sich nicht taktweise wiederholen (Begleit-Loops wiederholen sich), Rest = alles andere.
+// Bei fast monoen Aufnahmen (z. B. Live-Mitschnitten) entscheidet nur die Wiederholung.
+// Die Masken summieren sich zu 1: alle Regler auf 100 % ergibt wieder das Original. Pegel und Anteile sind K-bewertet (wie bei LUFS).
+class StemDSP{
+  constructor(o){this.Fb=o.Fb??o.F;const N=this.N=o.N,hop=this.hop=o.hop||N/4,L=this.L=o.L,F=this.F=o.F,sr=this.sr=o.sr;this.synth=o.synth!==false;
+    this.win=new Float32Array(N);for(let i=0;i<N;i++)this.win[i]=0.5-0.5*Math.cos(2*Math.PI*i/N);
+    let ws=0;for(let i=0;i<N;i+=hop)ws+=this.win[i]**2;this.osc=1/(ws||1);
+    // FFT-Tabellen
+    let lg=0;while((1<<lg)<N)lg++;this.rev=new Uint32Array(N);for(let i=0;i<N;i++){let r=0;for(let b=0;b<lg;b++)r|=((i>>b)&1)<<(lg-1-b);this.rev[i]=r}
+    this.co=new Float32Array(N/2);this.si=new Float32Array(N/2);for(let i=0;i<N/2;i++){this.co[i]=Math.cos(-2*Math.PI*i/N);this.si[i]=Math.sin(-2*Math.PI*i/N)}
+    const B=this.B=N/2+1,R=this.R=2*L+1;
+    this.zr=new Float32Array(N);this.zi=new Float32Array(N);this.inL=new Float32Array(N);this.inR=new Float32Array(N);this.pL=new Float32Array(hop);this.pR=new Float32Array(hop);this.fill=0;
+    this.mag=new Float32Array(B*R);this.lr=new Float32Array(B*R);this.li=new Float32Array(B*R);this.rr=new Float32Array(B*R);this.ri=new Float32Array(B*R);this.nfr=0;
+    this.olaL=new Float32Array(N);this.olaR=new Float32Array(N);const Q=this.Q=8*N;this.qL=new Float32Array(Q);this.qR=new Float32Array(Q);this.qr=0;this.qw=0;
+    this.md=new Float32Array(Math.max(R,2*F+1,2*this.Fb+1));this.Hm=new Float32Array(B);this.cw=new Float32Array(B);
+    this.g=[1,1,1,1];this.lv=new Float32Array(4);this.e=new Float32Array(4);
+    // Frequenzgewichte: Bass (unter 140 Hz voll, bis 280 Hz auslaufend), Gesangsband (150 Hz–10 kHz)
+    this.wb=new Float32Array(B);this.wv=new Float32Array(B);const ramp=(f,a,b)=>f<=a?0:f>=b?1:0.5-0.5*Math.cos(Math.PI*(f-a)/(b-a));
+    this.aw=new Float32Array(B);for(let k=0;k<B;k++){const f=k*sr/N,f2=f*f;this.aw[k]=f2*f2/(f2*f2+2085136)*(1+1.512*f2/(f2+2250000));this.wb[k]=1-ramp(f,140,280);this.wv[k]=ramp(f,150,260)*(1-ramp(f,7000,11000))}
+    this.RB=8*Math.ceil(4*sr/hop)+L+2;this.hist=new Float32Array(B*this.RB);this.sw=0;this.P=0;this.pers=[[1,4],[2,3],[4,2]];this.setBar(o.bar||0);this.reset();this.latency=(N-hop)+L*hop+hop;}
+  // Taktlänge in Sekunden: die Begleitung wiederholt sich jeden Takt, Gesang und Neues nicht (0 = aus)
+  setBar(sec){const P=Math.round(sec*this.sr/this.hop);this.P=P>4&&8*P+this.L+1<=this.RB?P:0}
+  reset(){this.sw=0;this.h0=0;this.hist.fill(0);this.inL.fill(0);this.inR.fill(0);this.fill=0;this.mag.fill(0);this.lr.fill(0);this.li.fill(0);this.rr.fill(0);this.ri.fill(0);this.nfr=0;this.olaL.fill(0);this.olaR.fill(0);
+    this.qL.fill(0);this.qR.fill(0);this.qr=0;this.qw=this.hop;this.lv.fill(0)}
+  fft(re,im){const N=this.N,rev=this.rev;for(let i=0;i<N;i++){const j=rev[i];if(j>i){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+    for(let size=2;size<=N;size<<=1){const h=size>>1,step=N/size;for(let i=0;i<N;i+=size)for(let j=0,k=0;j<h;j++,k+=step){const a=i+j,b=a+h,c=this.co[k],s=this.si[k],tr=re[b]*c-im[b]*s,ti=re[b]*s+im[b]*c;re[b]=re[a]-tr;im[b]=im[a]-ti;re[a]+=tr;im[a]+=ti}}}
+  med(n){const m=this.md;for(let i=1;i<n;i++){const v=m[i];let j=i;while(j>0&&m[j-1]>v){m[j]=m[j-1];j--}m[j]=v}return m[n>>1]}
+  // n Samples hinein (l, r), n Samples heraus (ol, or)
+  run(l,r,ol,or,n){for(let i=0;i<n;i++){this.pL[this.fill]=l[i];this.pR[this.fill]=r[i];if(++this.fill===this.hop){this.fill=0;this.frame()}
+      const q=this.qr;ol[i]=this.qL[q];or[i]=this.qR[q];this.qr=(q+1)%this.Q}}
+  frame(){const N=this.N,hop=this.hop,B=this.B,R=this.R,zr=this.zr,zi=this.zi,w=this.win;
+    this.inL.copyWithin(0,hop);this.inR.copyWithin(0,hop);this.inL.set(this.pL,N-hop);this.inR.set(this.pR,N-hop);
+    for(let i=0;i<N;i++){zr[i]=this.inL[i]*w[i];zi[i]=this.inR[i]*w[i]}this.fft(zr,zi);
+    const s=(this.nfr%R)*B,hs=(this.nfr%this.RB)*B;
+    let sd=0,sm=0;for(let k=0;k<B;k++){const j=(N-k)%N,ar=zr[k],ai=zi[k],br=zr[j],bi=-zi[j],Lr=(ar+br)/2,Li=(ai+bi)/2,Rr=(ai-bi)/2,Ri=-(ar-br)/2;sd+=(Lr-Rr)**2+(Li-Ri)**2;sm+=(Lr+Rr)**2+(Li+Ri)**2;
+      this.lr[s+k]=Lr;this.li[s+k]=Li;this.rr[s+k]=Rr;this.ri[s+k]=Ri;this.mag[s+k]=this.hist[hs+k]=Math.sqrt((Lr*Lr+Li*Li+Rr*Rr+Ri*Ri)/2)}
+    // Stereobreite gleitend (~6 s): je monoer die Aufnahme, desto mehr zählt die Wiederholung statt der Stereo-Mitte
+    if(sm>1e-9){const r=sd/sm;this.sw=this.nfr<20?r:this.sw*0.996+r*0.004}
+    this.nfr++;if(this.nfr>this.L)this.process(this.nfr-1-this.L);else if(this.synth)this.emit()}
+  process(t){const N=this.N,B=this.B,R=this.R,F=this.F,s=(t%R)*B,mag=this.mag,md=this.md,g=this.g,e=this.e,zr=this.zr,zi=this.zi,syn=this.synth;e.fill(0);
+    const cw=this.cw;
+    for(let k=0;k<B;k++){const Lr=this.lr[s+k],Li=this.li[s+k],Rr=this.rr[s+k],Ri=this.ri[s+k],pl=Lr*Lr+Li*Li,pr=Rr*Rr+Ri*Ri,ml=Math.sqrt(pl*pr);
+      const psi=2*ml/(pl+pr+1e-20),cs=ml>0?(Lr*Rr+Li*Ri)/ml:0,c=psi*Math.max(0,cs);cw[k]=c*c*c*c*c*c*c*c}
+    for(let k=0;k<B;k++){
+      for(let j=0;j<R;j++)md[j]=mag[j*B+k];const H=this.med(R);
+      // im Bassbereich schmaler Frequenz-Median (±Fb Bins): sonst klingt die Kick als gehaltener Ton in den Bass hinein
+      const Fk=this.wb[k]>0.5?this.Fb:F,a=Math.max(0,k-Fk),b=Math.min(B-1,k+Fk);for(let j=a;j<=b;j++)md[j-a]=mag[s+j];const P=this.med(b-a+1);
+      const P2=P*P,H2=H*H,mp=P2/(P2+H2+1e-24),mh=1-mp;
+      let c=k>0&&k<B-1?(cw[k-1]+2*cw[k]+cw[k+1])/4:cw[k];
+      // Wiederholung: Median desselben Bins vor 0–4 Takten = Modell der Begleitung; was darüber hinausgeht, ist neu (Gesang, Lead)
+      // Perioden 1, 2 und 4 Takte (Loops und Akkordfolgen); wiederholt sich der Bin in irgendeiner davon, gilt er als Begleitung
+      if(this.P&&this.wv[k]>0&&c>0){const M=mag[s+k];let Wr=0;
+        let any=false;if(M>0)for(const [per,nj] of this.pers){const P=this.P*per;let n=0;for(let j=0;j<=nj;j++){const f=t-j*P;if(f<this.h0)break;md[n++]=this.hist[(f%this.RB)*B+k]}if(n>=3){any=true;Wr=Math.max(Wr,Math.min(1,this.med(n)/M))}}
+        if(!any)Wr=1; // nach Start/Sprung noch keine 2 Takte Vorgeschichte: lieber nichts als alles zum Gesang
+        const mono=Math.min(1,Math.max(0,(-10*Math.log10(this.sw+1e-9)-10)/10));c*=1-Wr*mono}
+      const mb=mh*this.wb[k],mv=mh*(1-this.wb[k])*this.wv[k]*c,mr=mh-mb-mv;
+      const Lr=this.lr[s+k],Li=this.li[s+k],Rr=this.rr[s+k],Ri=this.ri[s+k],pw=(Lr*Lr+Li*Li+Rr*Rr+Ri*Ri)*this.aw[k];
+      e[0]+=mp*mp*pw;e[1]+=mb*mb*pw;e[2]+=mv*mv*pw;e[3]+=mr*mr*pw;
+      if(syn){const m=g[0]*mp+g[1]*mb+g[2]*mv+g[3]*mr,yLr=Lr*m,yLi=Li*m,yRr=Rr*m,yRi=Ri*m;
+        if(k===0||k===B-1){zr[k]=yLr;zi[k]=yRr}else{zr[k]=yLr-yRi;zi[k]=yLi+yRr;zr[N-k]=yLr+yRi;zi[N-k]=-yLi+yRr}}}
+    for(let i=0;i<4;i++)this.lv[i]=this.lv[i]*0.7+e[i]*0.3;
+    if(!syn)return;
+    // inverse FFT über konjugierte Vorwärts-FFT
+    for(let i=0;i<N;i++)zi[i]=-zi[i];this.fft(zr,zi);const w=this.win,sc=this.osc/N;
+    for(let i=0;i<N;i++){this.olaL[i]+=zr[i]*sc*w[i];this.olaR[i]+=-zi[i]*sc*w[i]}
+    this.emit()}
+  // ganze Datei ohne Rückwandlung: Energie je Stem und Frame (für die Spuren)
+  analyzeAll(l,r){const hop=this.hop,n=Math.floor(l.length/hop),out=new Float32Array(n*4);let o=0;
+    for(let f=0;f<n;f++){this.pL.set(l.subarray(f*hop,f*hop+hop));this.pR.set(r.subarray(f*hop,f*hop+hop));this.frame();if(this.nfr>this.L){out.set(this.e,o);o+=4}}return out.subarray(0,o)}
+  emit(){const hop=this.hop,Q=this.Q;for(let i=0;i<hop;i++){const q=this.qw;this.qL[q]=this.olaL[i];this.qR[q]=this.olaR[i];this.qw=(q+1)%Q}
+    this.olaL.copyWithin(0,hop);this.olaR.copyWithin(0,hop);this.olaL.fill(0,this.N-hop);this.olaR.fill(0,this.N-hop)}
+}
+
+const STEMS=[{id:'drums',name:'Drums',col:'#ff6a4d'},{id:'bass',name:'Bass',col:'#ffa07a'},{id:'voc',name:'Gesang / Lead',col:'#b69cff'},{id:'rest',name:'Melodie / Rest',col:'#ffe2a6'}];
+const ST={bar:0,on:false,node:null,dsp:null,kind:'',lat:0,lv:new Float32Array(4),vol:[1,1,1,1],mute:[0,0,0,0],solo:[0,0,0,0],lanes:null,mono:false};
+function stemGains(){const anyS=ST.solo.some(x=>x);return ST.vol.map((v,i)=>(anyS?ST.solo[i]:!ST.mute[i])?v:0)}
+function stemSend(){const g=stemGains();if(ST.kind==='worklet')ST.node.port.postMessage({g,bar:ST.bar});else if(ST.dsp){ST.dsp.g=g;ST.dsp.setBar(ST.bar)}}
+function stemReset(){if(ST.kind==='worklet')ST.node.port.postMessage({reset:1});else if(ST.dsp)ST.dsp.reset()}
+// Echtzeit-Trennung: AudioWorklet (eigener Audio-Thread), sonst ScriptProcessor als Rückfall
+async function stemNode(){if(ST.node)return ST.node;const c=ensureCtx(),o={N:c.sampleRate>60000?8192:4096,L:10,F:c.sampleRate>60000?24:12,Fb:c.sampleRate>60000?6:3,sr:c.sampleRate};
+  try{if(!c.audioWorklet)throw 0;
+    const code=StemDSP.toString()+"\nconst Z=new Float32Array(128);class P extends AudioWorkletProcessor{constructor(op){super();this.d=new StemDSP(op.processorOptions);this.t=0;this.port.onmessage=e=>{if(e.data.g)this.d.g=e.data.g;if(e.data.bar!=null)this.d.setBar(e.data.bar);if(e.data.reset)this.d.reset()}}process(i,o){const a=i[0],b=o[0],n=b[0].length,l=a&&a[0]?a[0]:Z,r=a&&a[1]?a[1]:l;this.d.run(l,r,b[0],b[1]||b[0],n);if((this.t+=n)>=1024){this.t=0;this.port.postMessage(this.d.lv)}return true}}registerProcessor('klangbild-stems',P)";
+    const url=URL.createObjectURL(new Blob([code],{type:'application/javascript'}));try{await c.audioWorklet.addModule(url)}catch(e){await c.audioWorklet.addModule('data:text/javascript;charset=utf-8,'+encodeURIComponent(code))}finally{URL.revokeObjectURL(url)}
+    const n=new AudioWorkletNode(c,'klangbild-stems',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:'explicit',channelInterpretation:'speakers',processorOptions:o});
+    n.port.onmessage=e=>ST.lv.set(e.data);ST.kind='worklet';ST.node=n;ST.lat=(o.N+o.L*o.N/4)/c.sampleRate}
+  catch(err){console.warn('Stem-Worklet nicht verfügbar, nutze ScriptProcessor',err);const d=ST.dsp=new StemDSP(o),n=c.createScriptProcessor(2048,2,2);
+    n.onaudioprocess=e=>{const i=e.inputBuffer,ob=e.outputBuffer;d.run(i.getChannelData(0),i.getChannelData(i.numberOfChannels>1?1:0),ob.getChannelData(0),ob.getChannelData(1),i.length);ST.lv.set(d.lv)};
+    ST.kind='script';ST.node=n;ST.lat=(o.N+o.L*o.N/4+2048)/c.sampleRate}
+  ST.node.connect(S.bus);ST.node.connect(S.out);stemSend();return ST.node}
+// Spuren für die ganze Datei: gleiche Trennung, gröber (11 kHz, 46 ms Raster), nur Energie
+async function stemLanes(buf,bar){const sr=buf.sampleRate,f=Math.max(1,Math.round(sr/11025)),len=Math.floor(buf.length/f),c0=buf.getChannelData(0),c1=buf.getChannelData(buf.numberOfChannels>1?1:0),l=new Float32Array(len),r=new Float32Array(len);
+  let dl=0,dd=0;for(let i=0;i<len;i++){let a=0,b=0;for(let k=0;k<f;k++){a+=c0[i*f+k];b+=c1[i*f+k]}l[i]=a/f;r[i]=b/f;if(i%7===0){dl+=(l[i]-r[i])**2;dd+=l[i]**2+r[i]**2}}
+  ST.mono=dl<0.03*dd;await tick();
+  const d=new StemDSP({N:1024,hop:512,L:5,F:12,Fb:3,sr:sr/f,synth:false,bar:bar||0}),parts=[],step=512*2000;
+  for(let a=0;a<len;a+=step){const b=Math.min(len,a+step);parts.push(d.analyzeAll(l.subarray(a,b),r.subarray(a,b)));await tick()}
+  const all=new Float32Array(parts.reduce((x,p)=>x+p.length,0));let o=0;parts.forEach(p=>{all.set(p,o);o+=p.length});
+  const fps=sr/f/512,t0=0,tot=[0,0,0,0];for(let i=0;i<all.length;i++)tot[i%4]+=all[i];const s=tot.reduce((a,b)=>a+b)||1;
+  return{e:all,fps,t0,share:tot.map(v=>v/s)}}
+
 // ---------- Tempo & beat tracking ----------
 function normOnset(o){
   const n=o.length,out=new Float32Array(n),w=8;let s=0;
@@ -406,7 +529,12 @@ async function analyze(buf){
   {const sn=hits[2].map(h=>h[0]),iv=[];for(let i=1;i<sn.length;i++)iv.push(sn[i]-sn[i-1]);
    if(iv.length>=8){const spb=60/T.bpm,c=[0.5,1,2].map(m=>{const two=2*spb/m;return iv.filter(v=>Math.abs(v/two-1)<0.06).length});
      const best=c.indexOf(Math.max(...c));if(best!==1&&c[best]>=0.4*iv.length&&c[best]>1.5*c[1]){const nb=T.bpm*[0.5,1,2][best];if(nb>=60&&nb<=200)T.bpm=nb}}}
-  const fr=track(o,fps,T.bpm),off=(N/2)/sr2;
+  let fr=track(o,fps,T.bpm);const off=(N/2)/sr2;
+  // Beat-Phase prüfen: Liegen die Kicks überwiegend genau zwischen den Beats, hat sich das Raster auf die Offbeats gesetzt
+  // (passiert bei lauten Offbeat-Hi-Hats, z. B. in House). Dann wird das Raster um einen halben Beat verschoben.
+  {const K=hits[0].map(h=>h[0]),bt=fr.map(t=>t/fps+off);if(K.length>16&&bt.length>16){let on=0,half=0,i=0;
+    for(const t of K){while(i+1<bt.length&&bt[i+1]<=t)i++;if(i+1>=bt.length||t<bt[i])continue;const f=(t-bt[i])/(bt[i+1]-bt[i]);if(f<0.125||f>=0.875)on++;else if(f>=0.375&&f<0.625)half++}
+    if(half>1.5*on&&half>0.25*K.length)fr=fr.slice(0,-1).map((t,j)=>Math.round((t+fr[j+1])/2))}}
   const beats=fr.map(t=>t/fps+off);
   const ph=[0,0,0,0];fr.forEach((t,i)=>ph[i%4]+=lo[t]);let down=ph.indexOf(Math.max(...ph));
   // refine BPM from beat grid (median interval)
@@ -463,7 +591,9 @@ function computeSections(A){
   rows.forEach((x,k)=>{x.I=Math.min(1,x.r/ref);const kicky=x.kick>=2,prev=rows.slice(Math.max(0,k-2),k),pLo=prev.length?prev.reduce((a,b)=>a+b.lo,0)/prev.length:x.lo,
     wasQuiet=prev.length&&prev.every(p=>p.kick<2||p.I<0.6);
     x.kind=!kicky?(x.I<0.75?'break':'groove'):(wasQuiet&&x.I>0.55&&x.lo>1.5*pLo?'drop':'groove')});
-  // Aufbau: die bis zu zwei Takte vor einem Drop, die selbst kein Drop sind
+  // einzelne Ausreißer-Takte glätten (ein Takt Breakdown mitten im Groove oder umgekehrt)
+  const gb=k=>rows[k].kind==='groove'||rows[k].kind==='break';
+  for(let k=1;k+1<rows.length;k++)if(gb(k)&&gb(k-1)&&rows[k-1].kind===rows[k+1].kind&&rows[k].kind!==rows[k-1].kind)rows[k].kind=rows[k-1].kind;
   // Aufbau: der Takt vor einem Drop, der davor nur, wenn die Höhen schon steigen
   rows.forEach((x,k)=>{if(x.kind!=='drop'||k<1)return;if(rows[k-1].kind!=='drop')rows[k-1].kind='build';if(k>=2&&rows[k-2].kind!=='drop'&&rows[k-1].hi>1.2*rows[k-2].hi)rows[k-2].kind='build'});
   // nach einem Drop bleibt es Höhepunkt, solange der Beat voll läuft
@@ -506,13 +636,13 @@ function ensureCtx(){
   allocBufs();return c;
 }
 function allocBufs(){S.fd=new Float32Array(S.an.frequencyBinCount);S.td=new Float32Array(S.an.fftSize);S.dd=new Float32Array(S.det.frequencyBinCount);S.dprev=new Float32Array(S.det.frequencyBinCount);S.dm=new Float32Array(S.det.frequencyBinCount);S.lt=new Float32Array(2048);S.rt=new Float32Array(2048);S.caps=null}
-const now=()=>S.playing?S.ctx.currentTime-S.startAt:S.offset;
-function stopSrc(){if(S.src){S.src.onended=null;try{S.src.stop()}catch(e){}S.src.disconnect();S.src=null}}
+const now=()=>S.playing?Math.max(S.playFrom,S.ctx.currentTime-S.startAt-(S.viaStems?ST.lat:0)):S.offset;
+function stopSrc(){if(S.src&&S.viaStems)stemReset();if(S.src){S.src.onended=null;try{S.src.stop()}catch(e){}S.src.disconnect();S.src=null}}
 function play(){
   if(!S.buf)return;ensureCtx().resume();stopMic();stopSrc();
   if(S.offset>=S.buf.duration-0.05)S.offset=0;
-  const s=S.src=S.ctx.createBufferSource();s.buffer=S.buf;s.connect(S.bus);s.connect(S.out);s.start(0,S.offset);
-  S.startAt=S.ctx.currentTime-S.offset;S.playing=true;s.onended=()=>{if(S.src===s){S.playing=false;S.offset=0;S.src=null;ui()}};
+  const s=S.src=S.ctx.createBufferSource();s.buffer=S.buf;S.viaStems=ST.on&&!!ST.node;if(S.viaStems){stemReset();s.connect(ST.node)}else{s.connect(S.bus);s.connect(S.out)}s.start(0,S.offset);
+  S.startAt=S.ctx.currentTime-S.offset;S.playFrom=S.offset;S.playing=true;s.onended=()=>{if(S.src===s){S.playing=false;S.offset=0;S.src=null;ui()}};
   syncBeat();ui();
 }
 function pause(){if(!S.playing)return;S.offset=now();stopSrc();S.playing=false;ui()}
@@ -525,6 +655,7 @@ async function loadBuffer(buf,name){
   pause();stopMic();S.buf=buf;S.offset=0;S.A=null;$('fname').textContent=name;$('empty').style.display='none';ui();
   ['bpm','key','lufs','peak','plr'].forEach(i=>$(i).textContent='…');$('char').innerHTML='';$('balt').textContent='Analysiere den Song …';
   const A=await analyze(buf);if(S.buf!==buf)return;computeMain(A);computeSections(A);S.A=A;syncBeat();showStats();drawOverview();
+  ST.lanes=null;drawStemLanes();$('stsum').textContent='Bestandteile werden berechnet …';ST.bar=A.bpm>40?240/A.bpm:0;if(ST.node)stemSend();const L=await stemLanes(buf,ST.bar);if(S.buf!==buf)return;ST.lanes=L;drawStemLanes();stemSummary();
 }
 function showStats(){
   const A=S.A;$('bpm').textContent=A.bpm.toFixed(1);$('bconf').textContent='Sicherheit '+Math.round(A.conf*100)+' %';
@@ -911,6 +1042,7 @@ function frame(ts){
   if(window.__LZ)__LZ.step(dt);drawHero(dt,ts);drawSpectro();drawGonio();
   // overview + playhead
   const W=wv.width,H=wv.height;wx.clearRect(0,0,W,H);
+  drawStemFrame();
   if(S.buf){wx.drawImage(over,0,0);const t=now(),x=t/S.buf.duration*W;wx.fillStyle='rgba(18,10,24,.45)';wx.fillRect(0,0,x,H);wx.fillStyle='#f4edf8';wx.fillRect(x-1,0,2*(window.devicePixelRatio||1),H);
     $('time').textContent=fmt(t)+' / '+fmt(S.buf.duration)}
   requestAnimationFrame(frame);
@@ -930,7 +1062,7 @@ function renderChromaLabels(){$('chroma').innerHTML=NOTES.map((nm,i)=>`<div clas
 renderChromaLabels();
 
 async function openFile(f){
-  if(!f)return;$('err').textContent='';try{ensureCtx();$('fname').textContent='Lade '+f.name+' …';const buf=await S.ctx.decodeAudioData(await f.arrayBuffer());await loadBuffer(buf,f.name)}
+  if(!f)return;$('err').textContent='';try{ensureCtx();$('fname').textContent='Lade '+f.name+' …';const buf=await S.ctx.decodeAudioData(await f.arrayBuffer());try{await loadBuffer(buf,f.name)}catch(e){console.error(e);$('err').textContent='Fehler bei der Analyse: '+e.message;return}}
   catch(e){$('err').textContent='Diese Datei konnte nicht gelesen werden. Probier MP3, WAV, FLAC oder OGG.';$('empty').style.display='grid';$('fname').textContent='Kein Song geladen'}
 }
 $('file').addEventListener('change',e=>openFile(e.target.files[0]));
@@ -1021,8 +1153,38 @@ const LZ=(()=>{
   $('lproto').addEventListener('change',e=>{L.proto=e.target.value;L.bulbs.forEach(B=>B.sent=null);L.test=1.5});
   return{step,beat(){L.beat++},drop(){L.flash=1},L,pkt};
 })();
+
+// ---------- Bestandteile: Mischpult und Spuren ----------
+const stc=$('stc'),stx=stc.getContext('2d'),stOver=document.createElement('canvas');
+STEMS.forEach((m,i)=>{const r=document.createElement('div');r.className='st';
+  r.innerHTML=`<i style="background:${m.col};box-shadow:0 0 8px ${m.col}"></i><div class="nm"><span>${m.name}</span><b class="mt"><u style="background:${m.col}"></u></b></div><button data-solo="${i}" aria-pressed="false" title="Nur diese Spur">S</button><button class="mu" data-mute="${i}" aria-pressed="false" title="Stumm">M</button><input type="range" min="0" max="1.5" step="0.05" value="1" data-svol="${i}" aria-label="Lautstärke ${m.name}">`;
+  $('stl').appendChild(r)});
+const stMeters=[...document.querySelectorAll('#stl .mt u')];
+$('stl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.solo!=null?'solo':'mute',i=+(b.dataset.solo??b.dataset.mute);
+  ST[k][i]=ST[k][i]?0:1;b.setAttribute('aria-pressed',ST[k][i]?'true':'false');if(!ST.on)stemToggle(true);else stemSend()});
+$('stl').addEventListener('input',e=>{const i=e.target.dataset.svol;if(i==null)return;ST.vol[+i]=+e.target.value;if(ST.on)stemSend()});
+async function stemToggle(on){ST.on=on;$('ston').setAttribute('aria-pressed',on?'true':'false');$('ston').textContent=on?'Trennung aus':'Trennung an';
+  if(on){await stemNode();stemSend();$('stlat').textContent=(ST.kind==='worklet'?'':'Rückfall-Modus · ')+'Verzögerung '+Math.round(ST.lat*1000)+' ms (Bild läuft synchron)'}else $('stlat').textContent='';
+  $('ststat').textContent=on?'Trennung an':'Trennung aus';
+  if(ST.mono&&on)$('sthint').textContent='Diese Datei ist (fast) mono: Gesang wird nur über Wiederholung erkannt (Loops wiederholen sich, Gesang nicht), Drums und Bass wie gewohnt.';
+  if(S.playing)seek(now())}
+$('ston').addEventListener('click',()=>stemToggle(!ST.on));
+function drawStemLanes(){fit(stc);const W=stc.width,H=stc.height;stOver.width=W;stOver.height=H;const o=stOver.getContext('2d');o.clearRect(0,0,W,H);
+  const L=ST.lanes;if(!L||!S.buf)return;const n=L.e.length/4,dur=S.buf.duration,lh=H/4,d=window.devicePixelRatio||1;
+  // je Spur: Lautstärke in dB, auf die lauteste Stelle dieser Spur bezogen (40 dB Bereich)
+  STEMS.forEach((m,si)=>{let mx=0;for(let j=0;j<n;j++)mx=Math.max(mx,L.e[j*4+si]);const y0=si*lh;o.fillStyle='rgba(46,33,56,.55)';o.fillRect(0,y0+1,W,lh-2);o.fillStyle=m.col;
+    for(let x=0;x<W;x++){const a=Math.floor(x/W*dur*L.fps),b=Math.max(a+1,Math.floor((x+1)/W*dur*L.fps));let e=0,c=0;for(let j=a;j<b&&j<n;j++){e+=L.e[j*4+si];c++}
+      const v=c?Math.max(0,1+10*Math.log10(e/c/(mx||1)+1e-12)/40):0,h=(lh-4)*v;o.globalAlpha=0.35+0.65*v;o.fillRect(x,y0+lh-2-h,1,h)}
+    o.globalAlpha=1;o.fillStyle='rgba(244,237,248,.85)';o.font=`700 ${11*d}px Manrope,sans-serif`;o.fillText(m.name,6*d,y0+13*d)})}
+function stemSummary(){const L=ST.lanes;if(!L)return;$('stsum').textContent='Anteil am Klang: '+STEMS.map((m,i)=>m.name+' '+Math.round(L.share[i]*100)+' %').join(' · ')+(ST.mono?' · Aufnahme ist fast mono, Gesang wird über Wiederholung erkannt':'');}
+function drawStemFrame(){if(!stc.width)return;const W=stc.width,H=stc.height;stx.clearRect(0,0,W,H);if(!S.buf||!ST.lanes)return;stx.drawImage(stOver,0,0);
+  const x=now()/S.buf.duration*W;stx.fillStyle='rgba(18,10,24,.45)';stx.fillRect(0,0,x,H);stx.fillStyle='#f4edf8';stx.fillRect(x-1,0,2*(window.devicePixelRatio||1),H);
+  const g=stemGains();STEMS.forEach((m,i)=>{if(ST.on&&g[i]===0){stx.fillStyle='rgba(18,10,24,.6)';stx.fillRect(0,i*H/4,W,H/4)}});
+  if(ST.on&&S.playing){const mx=Math.max(1e-9,...ST.lv);stMeters.forEach((u,i)=>u.style.width=Math.max(0,Math.min(100,100+10*Math.log10(ST.lv[i]/mx+1e-12)*2.5))+'%')}else stMeters.forEach(u=>u.style.width='0%')}
+new ResizeObserver(()=>{if(fit(stc))drawStemLanes()}).observe(stc);
+stc.addEventListener('pointerdown',e=>{if(!S.buf)return;const r=stc.getBoundingClientRect();seek((e.clientX-r.left)/r.width*S.buf.duration)});
 window.__LZ=LZ;
-window.__S=S;window.__T={percDetect,analyze,EL,ensureCtx,computeMain};
+window.__S=S;window.__T={percDetect,analyze,EL,ensureCtx,computeMain,StemDSP,stemLanes,ST,stemToggle};
 requestAnimationFrame(frame);
 }
 </script>
