@@ -29,6 +29,29 @@ Eine einzelne HTML-Datei (`index.html`), die im Browser läuft. Keine Installati
 
 Tastatur: Leertaste Play/Pause · ←/→ 5 s springen · 1–7 Ansicht wechseln · F oder Doppelklick aufs Bild: Vollbild (Steuerung blendet sich nach 2,5 s aus)
 
+## Govee-Lampen im Takt (Bluetooth)
+Klangbild kann Govee-Birnen wie die **H600D** direkt per Bluetooth steuern, ohne Zusatzprogramm. Die H600D hat keine LAN-API, und die Govee-Cloud ist für den Takt zu langsam, deshalb Bluetooth.
+
+**Voraussetzungen**
+- Chrome oder Edge auf einem Computer (Windows, macOS, ChromeOS) oder Android mit Bluetooth. Firefox, Safari und iPhone/iPad können kein Web Bluetooth.
+- Klangbild lokal öffnen, nicht in einer eingebetteten Vorschau: `python3 -m http.server` im Ordner starten und http://localhost:8000 aufrufen (die Datei per Doppelklick geht oft auch).
+- Die Birnen sind in der Govee-App eingerichtet und eingeschaltet (Strom an). Die Birnen nehmen nur **eine** Bluetooth-Verbindung an: Govee-App auf dem Handy vorher ganz schließen, notfalls Bluetooth am Handy kurz aus.
+- Abstand zum Computer am besten unter 5–8 m.
+
+**So geht's**
+1. Rechts im Kasten **Lampen** auf **Lampe verbinden** klicken. Chrome zeigt eine Liste, die Birne heißt meist `ihoment_H600D_XXXX` oder `Govee_H600D_XXXX`. Auswählen, **Koppeln**.
+2. Für jede weitere Birne nochmal **Lampe verbinden** (Chrome schafft meist 5–7 gleichzeitig).
+3. **Test** drücken: Die Birnen sollten rot, grün, blau zeigen. Bleiben sie dunkel oder falsch, unter **Befehl** „Variante B“ oder „Segmente“ wählen (das startet den Test erneut).
+4. Song, Demo, Mikrofon oder Tab-Ton starten.
+
+**Lichtmodi**
+- **Im Takt:** jede Birne pulsiert auf jeden Beat, Farben aus der Festival-Palette, mehrere Birnen wechseln sich ab. Breakdown dunkel, Aufbau heller, Drop mit weißem Blitz und neuer Palette. Mit „Strobo an“ blitzen die Birnen im Drop weiß auf jeden Kick (Vorsicht bei Lichtempfindlichkeit).
+- **Ruhig:** langsamer Farbverlauf in der Palette, Helligkeit folgt der Energie, kein Pulsieren.
+- **Aus:** Klangbild sendet nichts mehr, die Birnen bleiben, wie sie sind.
+- **Helligkeit** begrenzt die maximale Helligkeit.
+
+Bluetooth hat etwas Verzögerung (meist 50–150 ms). Reißt die Verbindung ab, verbindet Klangbild automatisch neu. Die Lampenliste geht beim Neuladen der Seite verloren, dann einfach neu verbinden.
+
 ## Spotify analysieren
 Spotify-Audio ist DRM-geschützt, und die Spotify-API liefert seit Ende 2024 für neue Apps keine BPM/Tonart-Daten mehr. Klangbild hört deshalb einfach den Ton mit:
 
