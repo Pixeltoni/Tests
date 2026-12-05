@@ -686,7 +686,12 @@ async function startMic(tab){
     S.mic={st,node:S.ctx.createMediaStreamSource(st),btn:tab?'tab':'mic'};S.mic.node.connect(S.bus);S.A=null;S.live={env:[],last:0,bpmAt:0,beats:0};S.D=makeDet();S.M=makeMain();S.lh=EL.map(()=>[]);
     $(S.mic.btn).classList.add('on');$('fname').textContent=tab?'Tab-Ton live':'Mikrofon live';$('empty').style.display='none';$('err').textContent='';
     ['key','lufs','peak','plr'].forEach(i=>$(i).textContent='–');$('char').innerHTML='';$('bpm').textContent='…';$('balt').textContent='Live-Tempo aus den letzten 8 Sekunden';
-  }catch(e){$('err').textContent=tab?(e.message==='noaudio'?'Kein Ton freigegeben. Wähle einen Tab und setze den Haken bei „Tab-Audio teilen“.':'Tab-Aufnahme nicht verfügbar. Nutze Chrome oder Edge und öffne Klangbild direkt (nicht in einer Vorschau).'):'Mikrofon nicht verfügbar (in manchen Vorschauen gesperrt). Öffne die Seite direkt im Browser oder lade eine Datei.';$('empty').style.display='grid'}
+  }catch(e){console.warn('Aufnahme fehlgeschlagen',e);const embedded=(()=>{try{return window.top!==window}catch(_){return true}})();
+    $('err').textContent=tab?(e.message==='noaudio'?'Kein Ton freigegeben. Wähle einen Tab und setze unten im Auswahlfenster den Haken bei „Tab-Audio teilen“.'
+      :!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia)?'Dieser Browser kann keinen Tab-Ton aufnehmen. Das geht nur in Chrome oder Edge am Computer, nicht am Handy oder in Safari.'
+      :e.name==='NotAllowedError'&&embedded&&/policy|permission/i.test(e.message)?'Hier eingebettet blockiert der Browser die Tab-Aufnahme. Öffne Klangbild direkt: index.html von GitHub (Pixeltoni/Tests) herunterladen und in Chrome öffnen.'
+      :e.name==='NotAllowedError'?'Tab-Aufnahme abgebrochen oder nicht erlaubt'+(embedded?' (eingebettet blockiert der Browser sie oft: dann index.html von GitHub herunterladen und direkt in Chrome öffnen)':'')+'.'
+      :'Tab-Aufnahme nicht möglich ('+(e.name||'Fehler')+'). Nutze Chrome oder Edge am Computer und öffne Klangbild direkt.'):'Mikrofon nicht verfügbar (in manchen Vorschauen gesperrt). Öffne die Seite direkt im Browser oder lade eine Datei.';$('empty').style.display='grid'}
 }
 function stopMic(){if(!S.mic)return;S.mic.node.disconnect();S.mic.st.getTracks().forEach(t=>t.stop());S.mic=null;$('mic').classList.remove('on');$('tab').classList.remove('on')}
 
