@@ -90,6 +90,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font:inherit}
   <input id="file" type="file" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac" hidden>
   <button class="btn" id="demo">Demo-Groove</button>
   <button class="btn" id="mic">Mikrofon</button>
+  <button class="btn" id="tab" title="Ton eines Browser-Tabs analysieren, z. B. Spotify Web Player">Tab-Ton (Spotify)</button>
   <span class="sp"></span>
   <span id="fname">Kein Song geladen</span>
 </header>
@@ -106,7 +107,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font:inherit}
       </div>
       <div class="empty" id="empty">
         <strong>Zieh einen Song hierher</strong>
-        <p>MP3, WAV, FLAC, OGG oder M4A. Die Datei bleibt in deinem Browser. Klangbild misst Tempo, Beats, Tonart, Lautheit und Klangfarbe und zeigt alles live beim Abspielen.</p>
+        <p>Oder „Tab-Ton“ wählen und Spotify im Web-Player in einem anderen Tab abspielen.</p><p>MP3, WAV, FLAC, OGG oder M4A. Die Datei bleibt in deinem Browser. Klangbild misst Tempo, Beats, Tonart, Lautheit und Klangfarbe und zeigt alles live beim Abspielen.</p>
         <p class="msg" id="err"></p>
       </div>
     </div>
@@ -323,15 +324,18 @@ function showStats(){
 }
 
 // ---------- Mic ----------
-async function startMic(){
-  try{ensureCtx();await S.ctx.resume();pause();
-    const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-    S.mic={st,node:S.ctx.createMediaStreamSource(st)};S.mic.node.connect(S.bus);S.A=null;S.live={env:[],last:0,bpmAt:0,beats:0};
-    $('mic').classList.add('on');$('fname').textContent='Mikrofon live';$('empty').style.display='none';$('err').textContent='';
+async function startMic(tab){
+  try{ensureCtx();await S.ctx.resume();pause();stopMic();
+    const ac={echoCancellation:false,noiseSuppression:false,autoGainControl:false};let st;
+    if(tab){st=await navigator.mediaDevices.getDisplayMedia({video:true,audio:{...ac,suppressLocalAudioPlayback:false},preferCurrentTab:false,selfBrowserSurface:'exclude',systemAudio:'include'});
+      st.getVideoTracks().forEach(t=>t.stop());if(!st.getAudioTracks().length)throw new Error('noaudio');st.getAudioTracks()[0].addEventListener('ended',stopMic)}
+    else st=await navigator.mediaDevices.getUserMedia({audio:ac});
+    S.mic={st,node:S.ctx.createMediaStreamSource(st),btn:tab?'tab':'mic'};S.mic.node.connect(S.bus);S.A=null;S.live={env:[],last:0,bpmAt:0,beats:0};
+    $(S.mic.btn).classList.add('on');$('fname').textContent=tab?'Tab-Ton live':'Mikrofon live';$('empty').style.display='none';$('err').textContent='';
     ['key','lufs','peak','plr'].forEach(i=>$(i).textContent='–');$('char').innerHTML='';$('bpm').textContent='…';$('balt').textContent='Live-Tempo aus den letzten 8 Sekunden';
-  }catch(e){$('err').textContent='Mikrofon nicht verfügbar (in manchen Vorschauen gesperrt). Öffne die Seite direkt im Browser oder lade eine Datei.';$('empty').style.display='grid'}
+  }catch(e){$('err').textContent=tab?(e.message==='noaudio'?'Kein Ton freigegeben. Wähle einen Tab und setze den Haken bei „Tab-Audio teilen“.':'Tab-Aufnahme nicht verfügbar. Nutze Chrome oder Edge und öffne Klangbild direkt (nicht in einer Vorschau).'):'Mikrofon nicht verfügbar (in manchen Vorschauen gesperrt). Öffne die Seite direkt im Browser oder lade eine Datei.';$('empty').style.display='grid'}
 }
-function stopMic(){if(!S.mic)return;S.mic.node.disconnect();S.mic.st.getTracks().forEach(t=>t.stop());S.mic=null;$('mic').classList.remove('on')}
+function stopMic(){if(!S.mic)return;S.mic.node.disconnect();S.mic.st.getTracks().forEach(t=>t.stop());S.mic=null;$('mic').classList.remove('on');$('tab').classList.remove('on')}
 
 // ---------- Demo groove: 124 BPM, a-Moll ----------
 async function demo(){
@@ -471,7 +475,8 @@ async function openFile(f){
 }
 $('file').addEventListener('change',e=>openFile(e.target.files[0]));
 $('demo').addEventListener('click',async()=>{ensureCtx();$('fname').textContent='Erzeuge Demo …';const b=await demo();await loadBuffer(b,'Demo-Groove · synthetisch, Sollwert 124 BPM, a-Moll')});
-$('mic').addEventListener('click',()=>S.mic?stopMic():startMic());
+$('mic').addEventListener('click',()=>S.mic&&S.mic.btn==='mic'?stopMic():startMic(false));
+$('tab').addEventListener('click',()=>S.mic&&S.mic.btn==='tab'?stopMic():startMic(true));
 $('play').addEventListener('click',()=>S.playing?pause():play());
 $('vol').addEventListener('input',e=>{if(S.out)S.out.gain.value=+e.target.value});
 $('fft').addEventListener('change',e=>{if(S.an){S.an.fftSize=+e.target.value;allocBufs()}});
