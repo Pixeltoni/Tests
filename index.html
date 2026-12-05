@@ -247,6 +247,24 @@ function detStep(D,mag,hz,dt){
   D.prev.set(lg);let dom=0;out.prom.forEach((p,i)=>{if(p>out.prom[dom])dom=i});out.dom=out.prom[dom]>0.08?dom:-1;return out;
 }
 
+// ---------- Hauptklang: stabil und am Beat orientiert ----------
+// Perkussive Treffer zählen voll, wenn sie auf einem Beat liegen, sonst nur zu 35 %. Die Kick hat Vorrang.
+// Ein Wechsel braucht 25 % Vorsprung über mindestens 1,5 s, deshalb springt der Hauptklang nicht bei jeder Snare um.
+const BIAS=[1.7,0.9,1,0.5,0.9];
+function makeMain(){return{sc:EL.map(()=>0),last:EL.map(()=>-9),t:0,cur:-1,cand:-1,since:0}}
+function mainStep(M,dt,hs,al,prom){
+  const k=Math.exp(-dt/3);M.t+=dt;
+  EL.forEach((el,e)=>{if(hs[e]>0)M.last[e]=M.t;const add=el.tr?(hs[e]>0?hs[e]*(al[e]?1:0.35)*BIAS[e]/3:0):prom[e]*0.8*BIAS[e]*dt/3;M.sc[e]=M.sc[e]*k+add});
+  // nur Elemente, die gerade spielen (perkussive: Treffer in den letzten 1,2 s)
+  const live=e=>!EL[e].tr||M.t-M.last[e]<1.2;let b=-1;M.sc.forEach((v,e)=>{if(live(e)&&(b<0||v>M.sc[b]))b=e});if(b<0)return M.cur;
+  // setzt der bisherige Hauptklang (z. B. die Kick im Breakdown) länger als 1,2 s aus, übernimmt sofort der stärkste andere
+  if(M.cur>=0&&!live(M.cur)){if(M.sc[b]>0.05){M.cur=b;M.cand=-1}}
+  else if(M.cur<0||M.sc[M.cur]<0.02){if(M.sc[b]>0.05)M.cur=b}
+  // zur Kick (dem Beat) wird schneller gewechselt als weg von ihr
+  else if(b!==M.cur&&M.sc[b]>M.sc[M.cur]*(b===0?1:1.25)){if(M.cand!==b){M.cand=b;M.since=0}M.since+=dt;if(M.since>(b===0?0.4:1.5)){M.cur=b;M.cand=-1}}else M.cand=-1;
+  return M.cur;
+}
+
 // ---------- Tempo & beat tracking ----------
 function normOnset(o){
   const n=o.length,out=new Float32Array(n),w=8;let s=0;
@@ -306,8 +324,14 @@ async function analyze(buf){
   P(0.88);await tick();
   const lufs=await loudness(buf);P(1);
   setTimeout(()=>prog.style.display='none',400);
-  const domShare=EL.map((_,e)=>dom.reduce((c,v)=>c+(v===e),0)/nF);
-  return {fps,beats,down,bpm,conf:T.conf,key,chroma,lufs,peak,pk,rm,bands,tot,dur:buf.duration,hop,sr2,prom,dom,hits,domShare,off:offT};
+  const M=makeMain(),main=new Int8Array(nF).fill(-1),hp=EL.map(()=>0),hs=new Float32Array(NE),al=[];let bi=0;
+  for(let t=0;t<nF;t++){const tt=t/fps+offT;hs.fill(0);while(bi<beats.length-1&&beats[bi+1]<=tt)bi++;
+    const near=x=>beats.length>0&&Math.min(Math.abs(x-beats[bi]),Math.abs(x-(bi+1<beats.length?beats[bi+1]:1e9)))<0.07;
+    for(let e=0;e<NE;e++)while(hp[e]<hits[e].length&&hits[e][hp[e]][0]<=tt+1e-6){hs[e]=prom[t*NE+e]||0.5;al[e]=near(hits[e][hp[e]][0]);hp[e]++}
+    main[t]=mainStep(M,1/fps,hs,al,prom.subarray(t*NE,t*NE+NE))}
+  const fm=main.find(v=>v>=0);for(let t=0;t<nF&&main[t]<0;t++)main[t]=fm??-1;
+  const domShare=EL.map((_,e)=>main.reduce((c,v)=>c+(v===e),0)/nF);
+  return {fps,beats,down,bpm,conf:T.conf,key,chroma,lufs,peak,pk,rm,bands,tot,dur:buf.duration,hop,sr2,prom,dom,main,hits,domShare,off:offT};
 }
 function findKey(ch){
   const MA=[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88],MI=[6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
@@ -377,8 +401,8 @@ function showStats(){
   c.push(t[0]/s>0.75?'basslastig':t[2]/s>0.08?'hell und luftig':'ausgewogen');
   c.push(A.key.minor?'Moll-Färbung':'Dur-Färbung');
   const top=A.domShare.indexOf(Math.max(...A.domShare));c.unshift('prägend: '+EL[top].name);
-  $('domsum').textContent='im Song vorne: '+EL[top].name+' '+Math.round(A.domShare[top]*100)+' %';
-  S.eEls.forEach((x,e)=>x.e.textContent=(EL[e].tr?Math.round(A.hits[e].length/A.dur*60)+' /min · ':'')+Math.round(A.domShare[e]*100)+' % vorne');
+  $('domsum').textContent='Hauptklang im Song: '+EL[top].name+' '+Math.round(A.domShare[top]*100)+' %';
+  S.eEls.forEach((x,e)=>x.e.textContent=(EL[e].tr?Math.round(A.hits[e].length/A.dur*60)+' /min · ':'')+Math.round(A.domShare[e]*100)+' % Hauptklang');
   $('char').innerHTML=c.map(x=>'<span>'+x+'</span>').join('');
   renderChromaLabels();
 }
@@ -390,7 +414,7 @@ async function startMic(tab){
     if(tab){st=await navigator.mediaDevices.getDisplayMedia({video:true,audio:{...ac,suppressLocalAudioPlayback:false},preferCurrentTab:false,selfBrowserSurface:'exclude',systemAudio:'include'});
       st.getVideoTracks().forEach(t=>t.stop());if(!st.getAudioTracks().length)throw new Error('noaudio');st.getAudioTracks()[0].addEventListener('ended',stopMic)}
     else st=await navigator.mediaDevices.getUserMedia({audio:ac});
-    S.mic={st,node:S.ctx.createMediaStreamSource(st),btn:tab?'tab':'mic'};S.mic.node.connect(S.bus);S.A=null;S.live={env:[],last:0,bpmAt:0,beats:0};S.D=makeDet();S.lh=EL.map(()=>[]);
+    S.mic={st,node:S.ctx.createMediaStreamSource(st),btn:tab?'tab':'mic'};S.mic.node.connect(S.bus);S.A=null;S.live={env:[],last:0,bpmAt:0,beats:0};S.D=makeDet();S.M=makeMain();S.lh=EL.map(()=>[]);
     $(S.mic.btn).classList.add('on');$('fname').textContent=tab?'Tab-Ton live':'Mikrofon live';$('empty').style.display='none';$('err').textContent='';
     ['key','lufs','peak','plr'].forEach(i=>$(i).textContent='–');$('char').innerHTML='';$('bpm').textContent='…';$('balt').textContent='Live-Tempo aus den letzten 8 Sekunden';
   }catch(e){$('err').textContent=tab?(e.message==='noaudio'?'Kein Ton freigegeben. Wähle einen Tab und setze den Haken bei „Tab-Audio teilen“.':'Tab-Aufnahme nicht verfügbar. Nutze Chrome oder Edge und öffne Klangbild direkt (nicht in einer Vorschau).'):'Mikrofon nicht verfügbar (in manchen Vorschauen gesperrt). Öffne die Seite direkt im Browser oder lade eine Datei.';$('empty').style.display='grid'}
@@ -437,7 +461,7 @@ function drawOverview(){
   if(!A)return;const n=A.pk.length,mid=H*0.37,amp=H*0.25,NE=EL.length;
   let gmax=0;for(let i=0;i<n;i++)if(A.pk[i]>gmax)gmax=A.pk[i];gmax=gmax||1;
   for(let x=0;x<W;x++){const a=Math.floor(x/W*n),b=Math.max(a+1,Math.floor((x+1)/W*n));let p=0,r=0,e0=0,e1=0,e2=0;const cnt=new Array(NE).fill(0);
-    for(let i=a;i<b&&i<n;i++){if(A.pk[i]>p)p=A.pk[i];r+=A.rm[i];e0+=A.bands[i*3];e1+=A.bands[i*3+1];e2+=A.bands[i*3+2];if(A.dom[i]>=0)cnt[A.dom[i]]++}r/=(b-a);
+    for(let i=a;i<b&&i<n;i++){if(A.pk[i]>p)p=A.pk[i];r+=A.rm[i];e0+=A.bands[i*3];e1+=A.bands[i*3+1];e2+=A.bands[i*3+2];if(A.main[i]>=0)cnt[A.main[i]]++}r/=(b-a);
     const w0=Math.sqrt(e0),w1=Math.sqrt(e1)*1.6,w2=Math.sqrt(e2)*3.5,ws=w0+w1+w2||1,col=[0,1,2].map(c=>Math.round(([255,182,255][c]*w0+[106,156,226][c]*w1+[77,255,166][c]*w2)/ws));
     const hp=p/gmax*amp,hr=Math.min(hp,r/gmax*amp*1.6);
     o.fillStyle=`rgba(${col},.45)`;o.fillRect(x,mid-hp,1,hp*1.78);o.fillStyle=`rgb(${col})`;o.fillRect(x,mid-hr,1,hr*1.78);
@@ -448,15 +472,18 @@ function drawOverview(){
     A.hits[e].forEach(([t,st])=>{const x=Math.round(t/A.dur*W),h=lh*(0.35+0.65*st);o.globalAlpha=0.5+0.5*st;o.fillRect(x,H*y+(lh-h)/2,Math.max(1,d),h)});o.globalAlpha=1});
 }
 const FX={parts:[],rings:[],flash:0,kick:0,seed:0,notes:[]};
-function fire(e,st){const id=EL[e].id;
-  if(id==='kick'){FX.kick=Math.max(FX.kick,0.6+0.4*st);FX.rings.push({r:0,a:0.9});for(let i=0;i<12;i++){const a=Math.random()*6.283,v=0.25+Math.random()*0.5;FX.parts.push({x:0,y:0,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1,dc:1.6,c:'#ff6a4d',s:2+Math.random()*2})}}
-  else if(id==='snare'){FX.flash=Math.max(FX.flash,0.6+0.4*st);FX.seed=Math.random()*7}
-  else if(id==='hat'){for(let i=0;i<6;i++)FX.parts.push({x:(Math.random()-0.5)*1.6,y:-0.12-Math.random()*0.35,vx:(Math.random()-0.5)*0.05,vy:-0.04,l:1,dc:2.6,c:'#ffe2a6',s:1+Math.random()*1.6})}
+function fire(e,st){const id=EL[e].id,col=EL[e].col,main=S.R&&S.R.main===e;
+  if(main){FX.kick=Math.max(FX.kick,0.6+0.4*st);FX.coreCol=col;FX.rings.push({r:0,a:0.9,c:col});
+    for(let i=0;i<12;i++){const a=Math.random()*6.283,v=0.25+Math.random()*0.5;FX.parts.push({x:0,y:0,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1,dc:1.6,c:col,s:2+Math.random()*2})}}
+  else if(id==='kick')FX.rings.push({r:0,a:0.35,c:col});
+  if(id==='snare'){FX.flash=Math.max(FX.flash,(main?1:0.5)*(0.6+0.4*st));FX.seed=Math.random()*7}
+  else if(id==='hat')for(let i=0;i<6;i++)FX.parts.push({x:(Math.random()-0.5)*1.6,y:-0.12-Math.random()*0.35,vx:(Math.random()-0.5)*0.05,vy:-0.04,l:1,dc:2.6,c:col,s:1+Math.random()*1.6});
   if(FX.parts.length>500)FX.parts.splice(0,FX.parts.length-500);
 }
 function leadNote(n,sr){const hz=sr/2/n;let best=-1e9,bk=0;for(let k=Math.round(180/hz);k<=Math.round(1400/hz);k++){let s=0;for(let h=1;h<=3;h++){const j=k*h;if(j<n)s+=S.fd[j]}if(s>best){best=s;bk=k}}
   if(S.fd[bk]<-70)return null;const m=Math.round(69+12*Math.log2(bk*hz/440));FX.notes.push(m);if(FX.notes.length>14)FX.notes.shift();
   const c={};let bm=m,bc=0;FX.notes.forEach(v=>{c[v]=(c[v]||0)+1;if(c[v]>bc){bc=c[v];bm=v}});return bm}
+const hexRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)).join(',');
 function drawStage(W,H,d,dt,n,sr,ts,vals,NB){
   const R=S.R,pr=i=>R?R.prom[i]||0:0,pb=pr(1),pv=pr(4),base=Math.min(W,H),cX=W/2,cY=H*0.5;
   FX.kick*=Math.exp(-dt*6);FX.flash*=Math.exp(-dt*9);
@@ -472,12 +499,12 @@ function drawStage(W,H,d,dt,n,sr,ts,vals,NB){
     for(let i=0;i<=NP;i++){const env=Math.sin(Math.PI*i/NP),x=i/NP*W,y=cY+dir*(mv[i]**1.5*base*0.34*amp*env)+Math.sin(i*0.12+ts*0.0011+l*0.9)*base*0.018*env;i?cx.lineTo(x,y):cx.moveTo(x,y)}cx.stroke()}
   cx.globalAlpha=1;
   // Kick: Kern und Druckwellen
-  const r=base*(0.075+0.07*FX.kick+0.02*pb);g=cx.createRadialGradient(cX,cY,0,cX,cY,r*2.6);g.addColorStop(0,'rgba(255,226,166,.95)');g.addColorStop(0.35,`rgba(255,106,77,${0.55+0.4*FX.kick})`);g.addColorStop(1,'rgba(255,106,77,0)');
+  const mi=R?R.main:-1,r=base*(0.075+0.07*FX.kick+0.02*pb+(mi>=0&&!EL[mi].tr?0.05*pr(mi):0));g=cx.createRadialGradient(cX,cY,0,cX,cY,r*2.6);g.addColorStop(0,'rgba(255,226,166,.95)');const cc=hexRgb(mi>=0?EL[mi].col:'#ff6a4d');g.addColorStop(0.35,`rgba(${cc},${0.55+0.4*FX.kick})`);g.addColorStop(1,`rgba(${cc},0)`);
   cx.fillStyle=g;cx.beginPath();cx.arc(cX,cY,r*2.6,0,7);cx.fill();
   // Spektrum-Halo um den Kern
   cx.lineWidth=Math.max(1.5*d,2*Math.PI*r*1.9/NB*0.5);for(let i=0;i<NB;i++){const a=-Math.PI/2+(i+0.5)/NB*Math.PI,v=vals[i]**1.4,r0=r*1.9,r1=r0+v*base*0.16;cx.strokeStyle=freqColor(i/NB);cx.globalAlpha=0.35+0.4*v;
     for(const sg of [1,-1]){const aa=-Math.PI/2+sg*(a+Math.PI/2);cx.beginPath();cx.moveTo(cX+Math.cos(aa)*r0,cY+Math.sin(aa)*r0);cx.lineTo(cX+Math.cos(aa)*r1,cY+Math.sin(aa)*r1);cx.stroke()}}cx.globalAlpha=1;
-  FX.rings=FX.rings.filter(q=>(q.r+=dt*0.9,q.a-=dt*1.3)>0);FX.rings.forEach(q=>{cx.strokeStyle=`rgba(255,106,77,${q.a})`;cx.lineWidth=3*d*q.a+d;cx.beginPath();cx.arc(cX,cY,r+q.r*base,0,7);cx.stroke()});
+  FX.rings=FX.rings.filter(q=>(q.r+=dt*0.9,q.a-=dt*1.3)>0);FX.rings.forEach(q=>{cx.strokeStyle=q.c||'#ff6a4d';cx.globalAlpha=Math.max(0,q.a);cx.lineWidth=3*d*q.a+d;cx.beginPath();cx.arc(cX,cY,r+q.r*base,0,7);cx.stroke()});cx.globalAlpha=1;
   // Snare: Blitz und Strahlen
   if(FX.flash>0.02){cx.fillStyle=`rgba(244,237,248,${FX.flash*0.1})`;cx.fillRect(0,0,W,H);cx.strokeStyle=`rgba(244,237,248,${FX.flash*0.8})`;cx.lineWidth=1.5*d;cx.beginPath();
     for(let i=0;i<20;i++){const a=FX.seed+i*0.314+Math.sin(i*7.1)*0.12,r0=r*1.6,r1=r0+FX.flash*base*(0.25+0.15*Math.sin(i*3.3));cx.moveTo(cX+Math.cos(a)*r0,cY+Math.sin(a)*r0);cx.lineTo(cX+Math.cos(a)*r1,cY+Math.sin(a)*r1)}cx.stroke()}
@@ -498,7 +525,7 @@ function drawHero(dt,ts){
   else if(S.mode==='bars'){
     const base=H*0.8,top=H*0.1,bw=W/NB,gap=Math.max(1,bw*0.22),boost=1+S.pulse*0.05;
     for(let i=0;i<NB;i++){const h=vals[i]**1.4*(base-top)*boost,x=i*bw+gap/2,col=freqColor(i/NB);
-      const fc=fLo*(fHi/fLo)**((i+0.5)/NB),de=S.R&&S.R.dom>=0?EL[S.R.dom]:null,hl=de&&de.b.some(q=>fc>=q[0]&&fc<=q[1]);
+      const fc=fLo*(fHi/fLo)**((i+0.5)/NB),de=S.R&&S.R.main>=0?EL[S.R.main]:null,hl=de&&de.b.some(q=>fc>=q[0]&&fc<=q[1]);
       if(hl){cx.shadowColor=de.col;cx.shadowBlur=16*d}cx.fillStyle=col;cx.fillRect(x,base-h,bw-gap,h);cx.shadowBlur=0;cx.globalAlpha=0.16;cx.fillRect(x,base+2*d,bw-gap,h*0.22);cx.globalAlpha=1;
       cx.fillStyle='#f4edf8';cx.fillRect(x,base-S.caps[i]**1.4*(base-top)*boost-3*d,bw-gap,2*d)}
     cx.fillStyle='rgba(169,150,184,.9)';cx.font=`${12*d}px Manrope,sans-serif`;cx.textAlign='center';
@@ -523,8 +550,8 @@ function drawHero(dt,ts){
   updateMeters(n,sr);
   const R=S.R,lm=R&&R.prom[4]>0.15?leadNote(n,sr):null;
   if(lm!=null){FX.noteCol=freqColor((lm%12)/11);$('note').textContent='Leitton ≈ '+NOTES[lm%12]+(Math.floor(lm/12)-1)}else $('note').textContent='';
-  const de=R&&R.dom>=0?EL[R.dom]:null;$('nowEl').textContent=de?de.name:'–';$('nowEl').style.color=de?de.col:'var(--mute)';
-  if(R){const mx=Math.max(0.2,...R.prom);S.eEls.forEach((x,e)=>{x.i.style.width=Math.min(100,R.prom[e]/mx*100)+'%';x.r.classList.toggle('lead',e===R.dom)})}
+  const de=R&&R.main>=0?EL[R.main]:null;$('nowEl').textContent=de?de.name:'–';$('nowEl').style.color=de?de.col:'var(--mute)';
+  if(R){const mx=Math.max(0.2,...R.prom);S.eEls.forEach((x,e)=>{x.i.style.width=Math.min(100,R.prom[e]/mx*100)+'%';x.r.classList.toggle('lead',e===R.main)})}
 }
 function updateMeters(n,sr){
   BANDS.forEach((b,i)=>{let p=0,c=0;for(let k=Math.max(1,Math.floor(binOf(b[1],n,sr)));k<=Math.min(n-1,Math.ceil(binOf(b[2],n,sr)));k++){p+=10**(S.fd[k]/10);c++}
@@ -568,11 +595,12 @@ function frame(ts){
     if(S.bi>=0)setDots(((S.bi-S.A.down)%4+4)%4);}
   S.R=null;
   if(S.mic&&S.ctx){const tc=S.ctx.currentTime;liveBeat(tc);for(let k=0;k<S.dd.length;k++)S.dm[k]=10**(S.dd[k]/20)/2;
-    const R=S.R=detStep(S.D,S.dm,S.ctx.sampleRate/S.det.fftSize,dt);
+    const R=S.R=detStep(S.D,S.dm,S.ctx.sampleRate/S.det.fftSize,dt),al=EL.map(()=>Math.abs(tc-S.live.last)<0.07);
+    R.main=mainStep(S.M,dt,R.hit.map((h,e)=>h?R.prom[e]:0),al,R.prom);
     R.hit.forEach((h,e)=>{if(h){fire(e,R.str[e]);S.lh[e].push(tc)}while(S.lh[e].length&&S.lh[e][0]<tc-15)S.lh[e].shift()});
     if(ts-(S.rateAt||0)>500){S.rateAt=ts;S.eEls.forEach((x,e)=>x.e.textContent=EL[e].tr?S.lh[e].length*4+' /min':'')}}
   else if(S.A&&S.buf){const A=S.A,NE=EL.length,lat=S.playing?(S.ctx.outputLatency||S.ctx.baseLatency||0):0,t=now()-lat,f=Math.min(A.dom.length-1,Math.max(0,Math.floor((t-A.off)*A.fps)));
-    S.R={prom:Array.from(A.prom.subarray(f*NE,f*NE+NE)),dom:A.dom[f]};
+    S.R={prom:Array.from(A.prom.subarray(f*NE,f*NE+NE)),dom:A.dom[f],main:A.main[f]};
     if(S.playing)A.hits.forEach((h,e)=>{while(S.hp[e]+1<h.length&&h[S.hp[e]+1][0]<=t){S.hp[e]++;if(t-h[S.hp[e]][0]<0.15)fire(e,h[S.hp[e]][1])}})}
   drawHero(dt,ts);drawSpectro();drawGonio();
   // overview + playhead
