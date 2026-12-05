@@ -38,6 +38,8 @@ main{padding:14px max(3vw,14px) 40px;display:grid;gap:14px;max-width:1500px;marg
 .tools label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);background:rgba(18,10,24,.75);padding:0 10px;border-radius:10px;border:1px solid var(--line);min-height:36px}
 select{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;font:14px Manrope,sans-serif;padding:3px}
 input[type=range]{accent-color:var(--coral);width:90px}
+.hero.full{position:fixed;inset:0;z-index:50;border-radius:0;border:0;min-height:0;height:100vh;height:100dvh}
+.hero:fullscreen{border-radius:0;border:0}.hero.full .tools,.hero.full .now{transition:opacity .4s}.hero.full.idle .tools,.hero.full.idle .now{opacity:0}.hero.full.idle{cursor:none}
 .empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:12px;padding:20px;z-index:1}
 .empty p{margin:0;color:var(--mute);max-width:44ch}
 .empty strong{font:800 clamp(24px,3vw,36px)/1.1 Syne,sans-serif;color:var(--ink)}
@@ -113,6 +115,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font:inherit}
         <button class="btn" data-mode="bars">Balken</button>
         <button class="btn" data-mode="ring">Kreis</button>
         <button class="btn" data-mode="scope">Welle</button>
+        <button class="btn" id="fs" title="Vollbild (Taste F)">Vollbild</button>
         <label class="opt">Auflösung <select id="fft"><option>4096</option><option selected>8192</option><option>16384</option></select></label>
         <label class="opt">Trägheit <input id="smooth" type="range" min="0" max="0.95" step="0.05" value="0.7"></label>
       </div>
@@ -183,7 +186,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font:inherit}
       <div class="chroma" id="chroma"></div>
     </div>
   </section>
-  <footer><kbd>Leertaste</kbd> Play/Pause · <kbd>←</kbd> <kbd>→</kbd> 5 s springen · <kbd>1</kbd>–<kbd>5</kbd> Ansicht wechseln</footer>
+  <footer><kbd>Leertaste</kbd> Play/Pause · <kbd>←</kbd> <kbd>→</kbd> 5 s springen · <kbd>1</kbd>–<kbd>5</kbd> Ansicht wechseln · <kbd>F</kbd> oder Doppelklick Vollbild</footer>
 </main>
 
 <script>
@@ -707,15 +710,25 @@ $('demo').addEventListener('click',async()=>{ensureCtx();$('fname').textContent=
 $('mic').addEventListener('click',()=>S.mic&&S.mic.btn==='mic'?stopMic():startMic(false));
 $('tab').addEventListener('click',()=>S.mic&&S.mic.btn==='tab'?stopMic():startMic(true));
 $('play').addEventListener('click',()=>S.playing?pause():play());
+$('fs').addEventListener('click',toggleFull);$('cv').addEventListener('dblclick',toggleFull);
 $('vol').addEventListener('input',e=>{if(S.out)S.out.gain.value=+e.target.value});
 $('fft').addEventListener('change',e=>{if(S.an){S.an.fftSize=+e.target.value;allocBufs()}});
 $('smooth').addEventListener('input',e=>{if(S.an)S.an.smoothingTimeConstant=+e.target.value});
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+// Vollbild: echtes Fullscreen, wo erlaubt; sonst füllt die Bühne das Fenster (z. B. in eingebetteten Vorschauen)
+function setFull(on){const h=$('hero');h.classList.toggle('full',on);$('fs').textContent=on?'Vollbild beenden':'Vollbild';$('fs').classList.toggle('on',on);document.body.style.overflow=on?'hidden':'';idleKick()}
+async function toggleFull(){const h=$('hero');if(h.classList.contains('full')){if(document.fullscreenElement)try{await document.exitFullscreen()}catch(e){}setFull(false);return}
+  setFull(true);try{if(h.requestFullscreen)await h.requestFullscreen({navigationUI:'hide'});else if(h.webkitRequestFullscreen)h.webkitRequestFullscreen()}catch(e){}}
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&$('hero').classList.contains('full'))setFull(false)});
+let idleT=0;function idleKick(){const h=$('hero');h.classList.remove('idle');clearTimeout(idleT);if(h.classList.contains('full'))idleT=setTimeout(()=>h.classList.add('idle'),2500)}
+$('hero').addEventListener('pointermove',idleKick);
 function setMode(m){S.mode=m;$('now').style.visibility=m==='ens'?'hidden':'';document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('on',x.dataset.mode===m))}
 const seekAt=e=>{if(!S.buf)return;const r=wv.getBoundingClientRect();seek((e.clientX-r.left)/r.width*S.buf.duration)};
 let dragging=false;wv.addEventListener('pointerdown',e=>{dragging=true;wv.setPointerCapture(e.pointerId);seekAt(e)});wv.addEventListener('pointerup',()=>dragging=false);
 wv.addEventListener('pointermove',e=>{if(dragging&&!S.playing)seekAt(e)});
 document.addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;
+  if((e.key==='f'||e.key==='F')&&!e.ctrlKey&&!e.metaKey){toggleFull();return}
+  if(e.key==='Escape'&&$('hero').classList.contains('full')&&!document.fullscreenElement){setFull(false);return}
   if(e.key==='Escape'&&S.lock>=0){setLock(S.lock);return}
   if(e.code==='Space'){e.preventDefault();if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();S.playing?pause():play()}else if(e.key==='ArrowRight')seek(now()+5);else if(e.key==='ArrowLeft')seek(now()-5);
   else if('12345'.includes(e.key)&&e.key.length===1)setMode(['stage','ens','bars','ring','scope'][+e.key-1])});

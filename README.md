@@ -21,7 +21,7 @@ Eine einzelne HTML-Datei (`index.html`), die im Browser läuft. Keine Installati
 ## Starten
 `index.html` im Browser öffnen (Chrome, Edge, Firefox, Safari). Für das Mikrofon die Seite über `http://localhost` oder HTTPS öffnen, z. B. `python3 -m http.server` und dann http://localhost:8000.
 
-Tastatur: Leertaste Play/Pause · ←/→ 5 s springen · 1–5 Ansicht wechseln
+Tastatur: Leertaste Play/Pause · ←/→ 5 s springen · 1–5 Ansicht wechseln · F oder Doppelklick aufs Bild: Vollbild (Steuerung blendet sich nach 2,5 s aus)
 
 ## Spotify analysieren
 Spotify-Audio ist DRM-geschützt, und die Spotify-API liefert seit Ende 2024 für neue Apps keine BPM/Tonart-Daten mehr. Klangbild hört deshalb einfach den Ton mit:
