@@ -120,15 +120,12 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font:inherit}
     <div class="panel hero" id="hero">
       <canvas id="cv"></canvas>
       <div class="tools">
-        <button class="btn on" data-mode="fest">Festival</button>
-        <button class="btn" data-mode="stage">Bühne</button>
         <button class="btn" data-mode="ens">Ensemble</button>
         <button class="btn" data-mode="tunnel">Tunnel</button>
         <button class="btn" data-mode="bars">Balken</button>
-        <button class="btn" data-mode="ring">Kreis</button>
-        <button class="btn" data-mode="scope">Welle</button>
+        <button class="btn on" data-mode="lofi">Lo-Fi</button>
         <button class="btn" id="fs" title="Vollbild (Taste F)">Vollbild</button>
-        <button class="btn" id="strobe" aria-pressed="false" title="Stroboskop-Blitze bei Drops. Vorsicht bei Lichtempfindlichkeit.">Strobo aus</button>
+        <button class="btn" id="strobe" aria-pressed="false" title="Stroboskop-Blitze der verbundenen Lampen bei Drops. Vorsicht bei Lichtempfindlichkeit.">Strobo aus</button>
         <label class="opt">Auflösung <select id="fft"><option>4096</option><option selected>8192</option><option>16384</option></select></label>
         <label class="opt">Trägheit <input id="smooth" type="range" min="0" max="0.95" step="0.05" value="0.7"></label>
       </div>
@@ -220,7 +217,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font:inherit}
       <div class="chroma" id="chroma"></div>
     </div>
   </section>
-  <footer><kbd>Leertaste</kbd> Play/Pause · <kbd>←</kbd> <kbd>→</kbd> 5 s springen · <kbd>1</kbd>–<kbd>7</kbd> Ansicht wechseln · <kbd>F</kbd> oder Doppelklick Vollbild · <kbd>T</kbd> Trennung an/aus · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>4</kbd> Bestandteil solo · Einstellungen werden gemerkt</footer>
+  <footer><kbd>Leertaste</kbd> Play/Pause · <kbd>←</kbd> <kbd>→</kbd> 5 s springen · <kbd>1</kbd>–<kbd>4</kbd> Ansicht wechseln · <kbd>F</kbd> oder Doppelklick Vollbild · <kbd>T</kbd> Trennung an/aus · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>4</kbd> Bestandteil solo · Einstellungen werden gemerkt</footer>
 </main>
 
 <script>
@@ -229,7 +226,7 @@ const $=id=>document.getElementById(id);
 const NOTES=['C','Cis','D','Es','E','F','Fis','G','As','A','B','H'];
 const BANDS=[['Sub-Bass',20,60],['Bass',60,250],['Tiefe Mitten',250,500],['Mitten',500,2000],['Hohe Mitten',2000,4000],['Präsenz',4000,6000],['Brillanz',6000,20000]];
 const BCOL=['#ff6a4d','#ff7f5c','#e98aa0','#b69cff','#c8b0ff','#ffd28c','#ffe2a6'];
-const S={lock:-1,speed:'normal',ctx:null,buf:null,src:null,startAt:0,offset:0,playing:false,mode:'fest',A:null,bi:-1,pulse:0,mic:null,live:{env:[],last:0,bpmAt:0,beats:0},peaks:[],corr:0};
+const S={lock:-1,speed:'normal',ctx:null,buf:null,src:null,startAt:0,offset:0,playing:false,mode:'lofi',A:null,bi:-1,pulse:0,mic:null,live:{env:[],last:0,bpmAt:0,beats:0},peaks:[],corr:0};
 const tick=()=>new Promise(r=>setTimeout(r,0));
 const fmt=t=>{t=Math.max(0,t);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')};
 const db=v=>v>0?20*Math.log10(v):-Infinity;
@@ -771,18 +768,16 @@ function drawOverview(){
     A.hits[e].forEach(([t,st])=>{const x=Math.round(t/A.dur*W),h=lh*(0.35+0.65*st);o.globalAlpha=0.5+0.5*st;o.fillRect(x,H*y+(lh-h)/2,Math.max(1,d),h)});o.globalAlpha=1});
 }
 // Puls der Bühne kommt aus dem Tempo-Raster: jeder Beat, Taktanfänge stärker, in der Farbe des Hauptklangs
-// Drop: alle Ansichten zünden gleichzeitig (CO2, Konfetti, Tunnel-Schub, Farbwechsel)
+// Drop: alle Ansichten zünden gleichzeitig (Tunnel-Schub, Funken, warmes Licht, Farbwechsel)
 function onDrop(){if(window.__LZ)__LZ.drop();FX.drop=1;FX.pal=((FX.pal|0)+1)%4;FX.tun.boost=2.2;FX.tun.flash=1;FX.kick=1;
-  const F=FX.fest;for(let j=0;j<4;j++)for(let i=0;i<26;i++)F.co2.push({x:[0.1,0.3,0.7,0.9][j],y:1,vx:(Math.random()-0.5)*0.05,vy:-(0.5+Math.random()*0.5),r:0.01+Math.random()*0.02,l:1});
-  for(let i=0;i<140;i++)F.conf.push({x:Math.random(),y:-Math.random()*0.3,vx:(Math.random()-0.5)*0.08,vy:0.12+Math.random()*0.2,a:Math.random()*6.3,va:(Math.random()-0.5)*8,c:i%4,l:1});
   for(let i=0;i<30;i++){const a=Math.random()*6.283,v=0.4+Math.random()*0.7;FX.parts.push({x:0,y:0,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1,dc:1.1,c:'#ffe2a6',s:2+Math.random()*3})}}
 function onBeat(down){if(window.__LZ)__LZ.beat();const mi=S.R&&S.R.main>=0?S.R.main:0,col=EL[mi].col;S.pulse=1;FX.kick=Math.max(FX.kick,down?1:0.7);FX.rings.push({r:0,a:down?1:0.6,c:col});
   if(down)for(let i=0;i<16;i++){const a=Math.random()*6.283,v=0.3+Math.random()*0.5;FX.parts.push({x:0,y:0,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1,dc:1.4,c:col,s:2+Math.random()*2.5})}}
-const FX={drop:0,pal:0,strobe:0,fest:{co2:[],conf:[],crowd:null},tun:{p:0,n:0,rot:0,rv:0,boost:0,sp:[],flash:0},parts:[],rings:[],flash:0,kick:0,seed:0,notes:[],env:EL.map(()=>0),zr:[],zp:[]};
+const FX={drop:0,pal:0,strobe:0,tun:{p:0,n:0,rot:0,rv:0,boost:0,sp:[],flash:0},parts:[],rings:[],flash:0,kick:0,seed:0,notes:[],env:EL.map(()=>0),zr:[],zp:[]};
 // Ist die Trennung an, folgen die Effekte dem, was man hört: stumm geschaltete Bestandteile lösen nichts aus
 function elGain(e){if(!ST.on||!S.viaStems)return 1;const g=stemGains(),id=EL[e].id;return id==='kick'||id==='snare'||id==='hat'?g[0]:id==='bass'?g[1]:Math.max(g[2],g[3])}
 function fire(e,st){const eg=elGain(e);if(eg<0.05)return;st*=Math.min(1,eg);const id=EL[e].id,col=EL[e].col,main=S.R&&S.R.main===e;
-  FX.env[e]=Math.max(FX.env[e],0.5+0.5*st);
+  FX.env[e]=Math.max(FX.env[e],0.5+0.5*st);lofiHit(id,st);
   if(id==='kick'&&S.sec&&(S.sec.kind==='drop'||S.sec.kind==='peak'))FX.strobe=1;
   {const T=FX.tun;if(id==='kick'){T.boost=Math.max(T.boost,0.6+0.6*st);T.flash=1}else if(id==='snare')T.rv+=(Math.random()<0.5?-1:1)*(0.9+0.6*st);
    else if(id==='hat')for(let i=0;i<3;i++)T.sp.push({a:Math.random()*6.283,z:9+Math.random()*3,c:Math.random()<0.5?0:1});if(T.sp.length>200)T.sp.splice(0,T.sp.length-200)}
@@ -805,7 +800,6 @@ const ENS=['kick','bass','voice','snare','hat'].map(id=>EL.findIndex(e=>e.id===i
 function drawEns(W,H,d,dt,n,sr,ts){
   // Ein Objekt, feste Zuordnung: Kern = Kick, Ring = Bass, Band = Melodie, Strahlen = Snare, Funkenhülle = Hi-Hat
   const R=S.R,pr=i=>R?R.prom[i]||0:0,I=id=>EL.findIndex(e=>e.id===id),[iK,iB,iS,iH,iV]=['kick','bass','snare','hat','voice'].map(I);
-  EL.forEach((el,e)=>FX.env[e]*=Math.exp(-dt*(el.dec||4)));
   FX.zr=FX.zr.filter(q=>(q.r+=dt*0.9,q.a-=dt*1.5)>0);FX.zp=FX.zp.filter(p=>(p.r+=p.vr*dt,p.l-=dt*1.1)>0);
   const nar=W/d<600,m=Math.min(W,H)*(nar?0.8:0.95),cX=nar?W*0.56:W/2,cY=nar?H*0.47:H*0.5,rot=ts*0.00008,c=e=>hexRgb(EL[e].col);
   const spec=(f0,f1,N)=>{const o=new Float32Array(N+1);for(let i=0;i<=N;i++){const a=Math.round(binOf(f0*(f1/f0)**(i/N),n,sr)),b=Math.max(a+1,Math.round(binOf(f0*(f1/f0)**((i+1)/N),n,sr)));let v=-200;for(let k=a;k<b&&k<n;k++)if(S.fd[k]>v)v=S.fd[k];o[i]=Math.max(0,Math.min(1,(v+90)/75))}
@@ -838,61 +832,8 @@ function drawEns(W,H,d,dt,n,sr,ts){
   const lg=[[iK,'Kern'],[iB,'Ring'],[iV,'Band'],[iS,'Strahlen'],[iH,'Funken']];cx.font=`600 ${(nar?11:12)*d}px Manrope,sans-serif`;cx.textAlign='left';
   lg.forEach(([e,t],k)=>{const y=H-(lg.length-k)*(nar?15:18)*d-6*d,v=EL[e].tr?FX.env[e]:e===iV?vV:vB;cx.globalAlpha=0.55+0.45*Math.min(1,v*1.5);cx.fillStyle=EL[e].col;cx.beginPath();cx.arc(16*d,y-4*d,4*d,0,7);cx.fill();cx.fillText(nar?t+' · '+EL[e].name.split(' /')[0]:t+' · '+EL[e].name,26*d,y);cx.globalAlpha=1});
 }
-// ---------- Festival: Hauptbühne mit LED-Wand, Lasern, Lichtkegeln, Publikum ----------
-// Songteil steuert die Intensität: Breakdown ruhig, Aufbau füllt die LED-Wand und beschleunigt, Drop zündet CO2, Konfetti und volle Laserfächer.
+// Farbpaare, die bei jedem Drop weiterschalten (nutzt die Lampen-Steuerung)
 const FPAL=[['255,40,140','40,210,255'],['150,70,255','255,200,70'],['0,255,170','255,60,200'],['255,100,40','120,160,255']];
-function drawFest(W,H,d,dt,n,sr,ts,vals,NB){
-  const F=FX.fest,R=S.R,I=id=>EL.findIndex(e=>e.id===id),iK=I('kick'),iS=I('snare'),iH=I('hat'),iV=I('voice'),iB=I('bass');
-  const kind=S.sec?S.sec.kind:'groove',run=S.playing||!!S.mic,pal=FPAL[(FX.pal|0)%4],[cA,cB]=pal;
-  const lv=S.sec&&S.sec.I!=null?S.sec.I:0.6,hot=kind==='drop'||kind==='peak',I0=Math.min(1,(kind==='break'?0.35:kind==='build'?0.6:hot?1:0.7)*(0.6+0.4*lv));
-  EL.forEach((el,e)=>FX.env[e]*=Math.exp(-dt*(el.dec||4)));FX.drop*=Math.exp(-dt*0.5);FX.strobe*=Math.exp(-dt*22);
-  const A=S.A,b=A?A.beats:[],tt=now(),bi=S.bi,spb=A&&b.length>1?(b[b.length-1]-b[0])/(b.length-1):60/(S.liveBpm||120);
-  const bp=A&&bi>=0&&bi<b.length?Math.min(1,(tt-b[bi])/spb):(ts/1000/spb)%1,beatInBar=A?((bi-A.down)%4+4)%4:0,barPh=(beatInBar+bp)/4;
-  const kE=FX.env[iK],sE=FX.env[iS],hE=FX.env[iH];
-  // Hintergrund und Dunst
-  cx.fillStyle='#030208';cx.fillRect(0,0,W,H);cx.globalCompositeOperation='lighter';
-  let g=cx.createRadialGradient(W/2,H*1.05,0,W/2,H*1.05,H*1.1);g.addColorStop(0,`rgba(${cA},${0.12+0.25*I0+0.2*kE*I0})`);g.addColorStop(1,`rgba(${cA},0)`);cx.fillStyle=g;cx.fillRect(0,0,W,H);
-  // LED-Wand
-  const wx0=W*0.14,wx1=W*0.86,wy0=H*0.07,wy1=H*0.56,cols=Math.max(12,Math.min(32,Math.round(W/d/38))),rows=Math.round(cols*(wy1-wy0)/(wx1-wx0)*1.2),cw=(wx1-wx0)/cols,ch=(wy1-wy0)/rows,gap=Math.max(1,cw*0.12);
-  for(let c=0;c<cols;c++){const u=Math.abs(c+0.5-cols/2)/(cols/2),bin=Math.min(NB-1,Math.floor(u*NB)),v=vals[bin];
-    for(let r=0;r<rows;r++){const y=1-(r+0.5)/rows;let a=0,col=r%2?cA:cB;
-      if(kind==='break'){a=0.25*(0.5+0.5*Math.sin(c*0.5+r*0.7+ts*0.0012))*(0.4+0.6*(R?R.prom[iV]:0.3));col=cB}
-      else if(kind==='build'){const fill=bp+beatInBar/4;a=y<fill?0.55+0.45*(Math.floor(bp*8)%2):0.05;col=cA}
-      else if(hot){const dist=Math.hypot((c+0.5-cols/2)/cols*1.6,(r+0.5-rows/2)/rows),wave=Math.abs(dist-bp*1.1);a=Math.max(v**1.3*(y<v?1:0)*0.9,wave<0.08?1:0.06)}
-      else a=(y<v**1.2?0.8:0.06)*(0.6+0.4*kE);
-      if(a>0.04){cx.fillStyle=`rgba(${col},${Math.min(1,a)*0.9})`;cx.fillRect(wx0+c*cw+gap/2,wy0+r*ch+gap/2,cw-gap,ch-gap)}}}
-  // Kreis in der Mitte der Wand, pulsiert mit der Kick
-  const cXc=W/2,cYc=(wy0+wy1)/2,rr=(wy1-wy0)*(0.16+0.1*kE);g=cx.createRadialGradient(cXc,cYc,0,cXc,cYc,rr*1.6);g.addColorStop(0,`rgba(255,255,255,${0.3+0.6*kE})`);g.addColorStop(0.5,`rgba(${cA},${0.3+0.5*kE})`);g.addColorStop(1,`rgba(${cA},0)`);
-  cx.fillStyle=g;cx.beginPath();cx.arc(cXc,cYc,rr*1.6,0,7);cx.fill();
-  // Lichtkegel von der Traverse
-  const NC=6;for(let i=0;i<NC;i++){const x=W*(0.08+0.84*i/(NC-1)),sw=Math.sin(ts*0.0009*(1+I0)+i*1.3+barPh*6.283*(hot?1:0.3))*0.35,len=H*1.1,wd=0.09+0.04*I0,col=i%2?cA:cB;
-    const ax=x+Math.sin(sw)*len,ay=Math.cos(sw)*len;g=cx.createLinearGradient(x,0,ax,ay);g.addColorStop(0,`rgba(${col},${0.22*I0+0.15*kE})`);g.addColorStop(1,`rgba(${col},0)`);cx.fillStyle=g;
-    cx.beginPath();cx.moveTo(x,0);cx.lineTo(x+Math.sin(sw-wd)*len,Math.cos(sw-wd)*len);cx.lineTo(x+Math.sin(sw+wd)*len,Math.cos(sw+wd)*len);cx.closePath();cx.fill()}
-  // Laserfächer von der Bühnenkante
-  const nb=kind==='break'?1:kind==='build'?3:hot?9:5,stageY=H*0.8;cx.lineCap='round';
-  [[0.2,1],[0.5,0],[0.8,-1]].forEach(([px,dir],ei)=>{const ox=W*px,spread=(0.25+0.75*I0)*(hot?1.2:0.8),sweep=Math.sin(barPh*6.283+ei*2.1)*0.5*dir+(dir?0:Math.sin(ts*0.0006)*0.3);
-    for(let j=0;j<nb;j++){const a=-Math.PI/2+sweep+(nb>1?(j/(nb-1)-0.5)*spread:0),L=H*1.6,ex=ox+Math.cos(a)*L,ey=stageY+Math.sin(a)*L,al=(0.35+0.65*kE)*(kind==='break'?0.5:1),col=ei===1?cB:cA;
-      cx.strokeStyle=`rgba(${col},${al*0.12})`;cx.lineWidth=7*d;cx.beginPath();cx.moveTo(ox,stageY);cx.lineTo(ex,ey);cx.stroke();
-      cx.strokeStyle=`rgba(${col},${al})`;cx.lineWidth=1.3*d;cx.beginPath();cx.moveTo(ox,stageY);cx.lineTo(ex,ey);cx.stroke()}
-    g=cx.createRadialGradient(ox,stageY,0,ox,stageY,14*d);g.addColorStop(0,'rgba(255,255,255,.9)');g.addColorStop(1,`rgba(${cA},0)`);cx.fillStyle=g;cx.beginPath();cx.arc(ox,stageY,14*d,0,7);cx.fill()});
-  // CO2-Fontänen und Konfetti (beim Drop)
-  F.co2=F.co2.filter(p=>(p.x+=p.vx*dt,p.y+=p.vy*dt,p.vy*=Math.exp(-dt*0.8),p.r+=dt*0.05,p.l-=dt*0.45)>0);
-  F.co2.forEach(p=>{const x=p.x*W,y=p.y*H*0.82+H*0.0,r=p.r*H;g=cx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(235,240,255,${0.25*p.l})`);g.addColorStop(1,'rgba(235,240,255,0)');cx.fillStyle=g;cx.beginPath();cx.arc(x,y,r,0,7);cx.fill()});
-  cx.globalCompositeOperation='source-over';
-  const CC=['#ff6a4d','#ffe2a6','#b69cff','#f4edf8'];F.conf=F.conf.filter(p=>(p.x+=p.vx*dt,p.y+=p.vy*dt,p.a+=p.va*dt,p.l-=dt*0.12)>0&&p.y<1.05);
-  F.conf.forEach(p=>{cx.save();cx.translate(p.x*W,p.y*H);cx.rotate(p.a);cx.globalAlpha=Math.min(1,p.l*1.5);cx.fillStyle=CC[p.c];cx.fillRect(-4*d,-2*d,8*d,4*d*Math.abs(Math.cos(p.a*1.7)));cx.restore()});cx.globalAlpha=1;
-  // Bühnenkante
-  cx.fillStyle='#07050d';cx.fillRect(0,stageY,W,H-stageY);g=cx.createLinearGradient(0,stageY-2*d,0,stageY+6*d);g.addColorStop(0,`rgba(${cA},0)`);g.addColorStop(0.5,`rgba(${cA},${0.5+0.5*kE})`);g.addColorStop(1,`rgba(${cA},0)`);cx.fillStyle=g;cx.fillRect(0,stageY-2*d,W,8*d);
-  // Publikum: Silhouetten, die im Takt springen (im Drop alle, sonst wenige)
-  if(!F.crowd){F.crowd=[];for(let i=0;i<70;i++)F.crowd.push({x:Math.random(),s:0.75+Math.random()*0.5,ph:Math.random(),hand:Math.random()<0.35,row:Math.random()<0.5?0:1})}
-  const jumpAll=hot?1:kind==='build'?0.3:0.12;cx.fillStyle='#000';
-  F.crowd.forEach(p=>{const jump=(p.ph<jumpAll?1:0)*Math.abs(Math.sin(bp*Math.PI))*H*0.025*I0,base=H*(p.row?1.02:0.97),hx=p.x*W,hr=H*0.028*p.s,hy=base-H*0.1*p.s-jump;
-    cx.beginPath();cx.arc(hx,hy,hr,0,7);cx.fill();cx.beginPath();cx.ellipse(hx,base,hr*1.9,H*0.08*p.s,0,Math.PI,0);cx.fill();
-    if(p.hand&&(hot||p.ph<0.3)){cx.strokeStyle='#000';cx.lineWidth=hr*0.5;cx.beginPath();cx.moveTo(hx+hr,hy+hr);cx.lineTo(hx+hr*1.8,hy-hr*2.2-jump*0.6);cx.stroke()}});
-  // Stroboskop: nur mit Schalter, sonst ein sanftes Aufhellen
-  if(FX.strobe>0.02){cx.fillStyle=`rgba(255,255,255,${FX.strobe*(S.strobe?0.75:0.08)})`;cx.fillRect(0,0,W,H)}
-  if(FX.drop>0.02){cx.fillStyle=`rgba(255,255,255,${Math.max(0,FX.drop-0.85)*2})`;cx.fillRect(0,0,W,H)}
-}
 // ---------- Tunnel: Neon-Tunnel nach dem Referenzvideo ----------
 // Symmetrische Neon-Bögen mit weißem Kern und farbigem Glühen fliegen im Tempo auf dich zu. Form und Farbe wechseln alle 4 Takte
 // (Kreis, Sechseck, Quadrat, Dreieck · Cyan, Magenta, Weiß-Pink, Blau). Kick = Schub und dicke, grell leuchtende Bögen vorne,
@@ -937,48 +878,127 @@ function drawTunnel(W,H,d,dt,n,sr,ts){
   cx.globalCompositeOperation='source-over';
   const g=cx.createRadialGradient(cX,cY,0,cX,cY,m*0.22);g.addColorStop(0,'rgba(4,7,15,.85)');g.addColorStop(1,'rgba(4,7,15,0)');cx.fillStyle=g;cx.fillRect(0,0,W,H);
 }
-function drawStage(W,H,d,dt,n,sr,ts,vals,NB){
-  const R=S.R,pr=i=>R?R.prom[i]||0:0,pb=pr(1),pv=pr(4),base=Math.min(W,H),cX=W/2,cY=H*0.5;
-  FX.kick*=Math.exp(-dt*6);FX.flash*=Math.exp(-dt*9);
-  cx.globalCompositeOperation='lighter';
-  // Bass: warmer Hügel am Boden, tiefe Frequenzen in der Mitte
-  cx.beginPath();cx.moveTo(0,H);for(let i=0;i<=64;i++){const f=35*(400/35)**(Math.abs(i/64-0.5)*2),v=Math.max(0,(S.fd[Math.round(binOf(f,n,sr))]+95)/80);cx.lineTo(i/64*W,H-v**1.6*H*0.42*(0.5+0.7*pb))}
-  cx.lineTo(W,H);let g=cx.createLinearGradient(0,H*0.45,0,H);g.addColorStop(0,'rgba(255,106,77,0)');g.addColorStop(1,`rgba(255,106,77,${0.18+0.5*pb})`);cx.fillStyle=g;cx.fill();
-  // Melodie: Band aus dem Mittenspektrum, Farbe nach Tonhöhe
-  const col=FX.noteCol||'#b69cff',NP=96,mv=new Float32Array(NP+1);cx.strokeStyle=col;cx.lineJoin='round';
-  for(let i=0;i<=NP;i++){const a=Math.round(binOf(250*(4000/250)**(i/NP),n,sr)),b=Math.max(a+1,Math.round(binOf(250*(4000/250)**((i+1)/NP),n,sr)));let m=-200;for(let k=a;k<b&&k<n;k++)if(S.fd[k]>m)m=S.fd[k];mv[i]=Math.max(0,(m+90)/75)}
-  for(let pass=0;pass<3;pass++)for(let i=1;i<NP;i++)mv[i]=(mv[i-1]+2*mv[i]+mv[i+1])/4;
-  for(let l=0;l<6;l++){const dir=l%2?1:-1,amp=1-Math.floor(l/2)*0.3;cx.globalAlpha=(0.18+0.7*pv)*amp;cx.lineWidth=(1+4*pv)*d*amp;cx.beginPath();
-    for(let i=0;i<=NP;i++){const env=Math.sin(Math.PI*i/NP),x=i/NP*W,y=cY+dir*(mv[i]**1.5*base*0.34*amp*env)+Math.sin(i*0.12+ts*0.0011+l*0.9)*base*0.018*env;i?cx.lineTo(x,y):cx.moveTo(x,y)}cx.stroke()}
-  cx.globalAlpha=1;
-  // Kick: Kern und Druckwellen
-  const mi=R?R.main:-1,r=base*(0.075+0.07*FX.kick+0.02*pb+(mi>=0&&!EL[mi].tr?0.05*pr(mi):0));g=cx.createRadialGradient(cX,cY,0,cX,cY,r*2.6);g.addColorStop(0,'rgba(255,226,166,.95)');const cc=hexRgb(mi>=0?EL[mi].col:'#ff6a4d');g.addColorStop(0.35,`rgba(${cc},${0.55+0.4*FX.kick})`);g.addColorStop(1,`rgba(${cc},0)`);
-  cx.fillStyle=g;cx.beginPath();cx.arc(cX,cY,r*2.6,0,7);cx.fill();
-  // Spektrum-Halo um den Kern
-  cx.lineWidth=Math.max(1.5*d,2*Math.PI*r*1.9/NB*0.5);for(let i=0;i<NB;i++){const a=-Math.PI/2+(i+0.5)/NB*Math.PI,v=vals[i]**1.4,r0=r*1.9,r1=r0+v*base*0.16;cx.strokeStyle=freqColor(i/NB);cx.globalAlpha=0.35+0.4*v;
-    for(const sg of [1,-1]){const aa=-Math.PI/2+sg*(a+Math.PI/2);cx.beginPath();cx.moveTo(cX+Math.cos(aa)*r0,cY+Math.sin(aa)*r0);cx.lineTo(cX+Math.cos(aa)*r1,cY+Math.sin(aa)*r1);cx.stroke()}}cx.globalAlpha=1;
-  FX.rings=FX.rings.filter(q=>(q.r+=dt*0.9,q.a-=dt*1.3)>0);FX.rings.forEach(q=>{cx.strokeStyle=q.c||'#ff6a4d';cx.globalAlpha=Math.max(0,q.a);cx.lineWidth=3*d*q.a+d;cx.beginPath();cx.arc(cX,cY,r+q.r*base,0,7);cx.stroke()});cx.globalAlpha=1;
-  // Snare: Blitz und Strahlen
-  if(FX.flash>0.02){cx.fillStyle=`rgba(244,237,248,${FX.flash*0.1})`;cx.fillRect(0,0,W,H);cx.strokeStyle=`rgba(244,237,248,${FX.flash*0.8})`;cx.lineWidth=1.5*d;cx.beginPath();
-    for(let i=0;i<20;i++){const a=FX.seed+i*0.314+Math.sin(i*7.1)*0.12,r0=r*1.6,r1=r0+FX.flash*base*(0.25+0.15*Math.sin(i*3.3));cx.moveTo(cX+Math.cos(a)*r0,cY+Math.sin(a)*r0);cx.lineTo(cX+Math.cos(a)*r1,cY+Math.sin(a)*r1)}cx.stroke()}
-  // Hi-Hats und Kick-Funken
-  FX.parts=FX.parts.filter(p=>(p.l-=dt*p.dc)>0);FX.parts.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;cx.globalAlpha=p.l;cx.fillStyle=p.c;cx.beginPath();cx.arc(cX+p.x*base,cY+p.y*base,p.s*d*(0.5+p.l*0.5),0,7);cx.fill()});
-  cx.globalAlpha=1;cx.globalCompositeOperation='source-over';
+// ---------- Lo-Fi: gemütliches Zimmer bei Nacht ----------
+// Jeder Klang hat seinen festen Platz: Kick = die Schreibtischlampe atmet, Snare = ein Tropfen klatscht ans Fenster,
+// Hi-Hat = Staubkörnchen im Lampenlicht, Bass = Lautsprecher-Membran und warmer Schein am Boden, Melodie/Stimme = Noten steigen vom Plattenspieler auf (Farbe = Leitton).
+// Das Spektrum leuchtet in den Fenstern der Stadt draußen (links tief, rechts hoch). Das Tempo dreht die Platte (eine Umdrehung pro Takt) und lässt die Pflanze wippen.
+// Der Songteil färbt den Himmel: im Breakdown regnet es stärker, im Drop wird es warm.
+const LOFI={ph:0,beat:0,drops:[],rain:[],motes:[],notes:[],steam:[],city:null,grain:null,sky:0,clock:0};
+const LOFI_WIN=['rgba(60,52,92,.55)','rgba(255,200,110,.6)','rgba(255,212,140,.72)','rgba(255,222,160,.84)','rgba(255,236,185,.95)'];
+function lofiCity(){let s=11;const R=()=>(s=(s*16807)%2147483647)/2147483647,b=[];let x=-0.01;
+  while(x<1){const w=0.045+R()*0.07,h=0.25+R()*0.6;b.push({x,w,h,cols:Math.max(2,Math.min(5,Math.round(w*55))),rows:Math.max(3,Math.min(10,Math.round(h*13))),seed:Math.floor(R()*1e6),ant:R()<0.25});x+=w+0.006}return b}
+function lofiGrain(){const c=document.createElement('canvas');c.width=c.height=160;const g=c.getContext('2d'),im=g.createImageData(160,160);
+  for(let i=0;i<im.data.length;i+=4){const v=Math.random()*255;im.data[i]=im.data[i+1]=im.data[i+2]=v;im.data[i+3]=255}g.putImageData(im,0,0);return c}
+function lofiHit(id,st){const L=LOFI;if(S.mode!=='lofi')return;
+  if(id==='snare'&&L.drops.length<40)L.drops.push({x:0.05+Math.random()*0.9,y:0.05+Math.random()*0.6,r:0.6+st*0.8,l:1,v:0});
+  else if(id==='hat'&&L.motes.length<90)for(let i=0;i<2;i++)L.motes.push({x:Math.random(),y:Math.random(),vx:(Math.random()-0.5)*0.04,vy:-0.01-Math.random()*0.03,l:1,s:0.6+Math.random()*1.2})}
+function drawLofi(W,H,d,dt,n,sr,ts,vals,NB){
+  const L=LOFI,R=S.R,I=id=>EL.findIndex(e=>e.id===id),iK=I('kick'),iB=I('bass'),iV=I('voice'),run=S.playing||!!S.mic;
+  if(!L.city)L.city=lofiCity();if(!L.grain)L.grain=lofiGrain();
+  const bpm=(S.A&&S.A.bpm)||S.liveBpm||85;if(run)L.ph=Math.min(L.beat+0.999,L.ph+dt*bpm/60);
+  const kind=S.sec?S.sec.kind:'groove',brk=kind==='break'||kind==='build',hot=kind==='drop'||kind==='peak';L.sky+=((hot?1:brk?-1:0)-L.sky)*Math.min(1,dt*0.6);
+  const avgB=(f0,f1)=>{let s2=0,c=0;for(let k=Math.round(binOf(f0,n,sr));k<=Math.round(binOf(f1,n,sr));k++){s2+=Math.max(0,(S.fd[k]+90)/75);c++}return c?s2/c:0};
+  const vB=Math.min(1,Math.max(R?R.prom[iB]||0:0,avgB(30,250)*1.2)),vV=Math.min(1,Math.max(R?R.prom[iV]||0:0,avgB(300,3500)*1.4)),kE=FX.env[iK];
+  const mix=(a,b,t)=>a.map((v,i)=>Math.round(v+(b[i]-v)*t)),rgb=a=>`rgb(${a.join(',')})`,sk=L.sky;
+  const nar=W/H<1.15,wx0=W*0.06,wx1=nar?W*0.94:W*0.56,wy0=H*0.08,wy1=H*(nar?0.46:0.6),deskY=H*(nar?0.7:0.74),u=Math.min(W,H);
+  // Wand
+  let g=cx.createLinearGradient(0,0,0,H);g.addColorStop(0,rgb(mix([38,27,48],[58,30,52],Math.max(0,sk))));g.addColorStop(1,rgb(mix([66,44,60],[86,50,62],Math.max(0,sk))));cx.fillStyle=g;cx.fillRect(0,0,W,H);
+  // Himmel, Mond, Stadt im Fenster
+  cx.save();cx.beginPath();cx.rect(wx0,wy0,wx1-wx0,wy1-wy0);cx.clip();
+  const skyTop=sk>=0?mix([24,28,70],[70,40,96],sk):mix([24,28,70],[18,22,40],-sk),skyBot=sk>=0?mix([92,58,110],[214,120,128],sk):mix([92,58,110],[60,58,84],-sk);
+  g=cx.createLinearGradient(0,wy0,0,wy1);g.addColorStop(0,rgb(skyTop));g.addColorStop(1,rgb(skyBot));cx.fillStyle=g;cx.fillRect(wx0,wy0,wx1-wx0,wy1-wy0);
+  const mX=wx0+(wx1-wx0)*0.78,mY=wy0+(wy1-wy0)*0.22,mR=u*0.045;g=cx.createRadialGradient(mX,mY,mR*0.5,mX,mY,mR*3);g.addColorStop(0,'rgba(255,233,196,.35)');g.addColorStop(1,'rgba(255,233,196,0)');cx.fillStyle=g;cx.fillRect(mX-mR*3,mY-mR*3,mR*6,mR*6);
+  cx.fillStyle='#ffe9c4';cx.beginPath();cx.arc(mX,mY,mR,0,7);cx.fill();cx.fillStyle=rgb(skyTop);cx.globalAlpha=0.55;cx.beginPath();cx.arc(mX+mR*0.45,mY-mR*0.2,mR*0.85,0,7);cx.fill();cx.globalAlpha=1;
+  const ww=wx1-wx0,wh=wy1-wy0,tick=Math.floor(ts/350),WB=[[],[],[],[],[]];
+  L.city.forEach((b,bi)=>{const x=wx0+b.x*ww,w=b.w*ww,h=b.h*wh*0.8,y=wy1-h;cx.fillStyle=bi%2?'#171430':'#1d1838';cx.fillRect(x,y,w,h);
+    if(b.ant){cx.fillRect(x+w*0.45,y-h*0.12,Math.max(1,d),h*0.12);cx.fillStyle=`rgba(255,90,90,${0.4+0.6*(Math.sin(ts*0.004+bi)>0)})`;cx.beginPath();cx.arc(x+w*0.45+d/2,y-h*0.12,1.6*d,0,7);cx.fill()}
+    const v=vals[Math.min(NB-1,Math.floor((b.x+b.w/2)*NB))]||0,cw=w/(b.cols*2+1),ch=h/(b.rows*2+1);
+    for(let r=0;r<b.rows;r++)for(let c=0;c<b.cols;c++){const hsh=((b.seed+r*31+c*17)*2654435761>>>0)%1000/1000,fl=((b.seed+r*7+c*13+tick)*2246822519>>>0)%1000/1000,on=run?hsh<v*1.05&&fl>0.04:hsh<0.12;
+      WB[on?1+Math.min(3,Math.floor(hsh*4)):0].push(x+cw*(1+2*c),y+ch*(1+2*r),cw,ch)}});
+  WB.forEach((q,k)=>{if(!q.length)return;cx.fillStyle=LOFI_WIN[k];cx.beginPath();for(let i=0;i<q.length;i+=4)cx.rect(q[i],q[i+1],q[i+2],q[i+3]);cx.fill()});
+  // Regen hinter der Scheibe
+  const rate=(run?28:10)+(brk?70:0)+(sk<0?-sk*40:0);for(let i=0;i<rate*dt*3;i++)L.rain.push({x:Math.random(),y:-0.05,v:0.9+Math.random()*0.6,l:0.04+Math.random()*0.05});
+  cx.strokeStyle='rgba(170,190,255,.32)';cx.lineWidth=d;cx.beginPath();L.rain=L.rain.filter(p=>(p.y+=p.v*dt)<1.05);
+  L.rain.forEach(p=>{const x=wx0+p.x*ww+p.y*ww*0.03,y=wy0+p.y*wh;cx.moveTo(x,y);cx.lineTo(x+p.l*ww*0.03,y+p.l*wh)});cx.stroke();
+  // Snare: Tropfen klatschen an die Scheibe und rinnen langsam herunter
+  L.drops=L.drops.filter(q=>(q.l-=dt*0.18)>0);L.drops.forEach(q=>{q.v=Math.min(0.06,q.v+dt*0.02);q.y+=q.v*dt;const x=wx0+q.x*ww,y=wy0+q.y*wh,r=q.r*u*0.012*(0.7+0.3*q.l);
+    cx.fillStyle=`rgba(200,220,255,${0.25*q.l})`;cx.beginPath();cx.arc(x,y,r,0,7);cx.fill();cx.fillStyle=`rgba(255,255,255,${0.55*q.l})`;cx.beginPath();cx.arc(x-r*0.35,y-r*0.35,r*0.3,0,7);cx.fill();
+    cx.strokeStyle=`rgba(200,220,255,${0.12*q.l})`;cx.lineWidth=r*0.5;cx.beginPath();cx.moveTo(x,y-r);cx.lineTo(x,y-r-q.v*wh*3);cx.stroke()});
+  cx.restore();
+  // Fensterrahmen und Sims
+  const fw=Math.max(4*d,u*0.014);cx.strokeStyle='#7a5442';cx.lineWidth=fw;cx.strokeRect(wx0,wy0,wx1-wx0,wy1-wy0);cx.lineWidth=fw*0.6;cx.beginPath();cx.moveTo((wx0+wx1)/2,wy0);cx.lineTo((wx0+wx1)/2,wy1);cx.moveTo(wx0,(wy0+wy1)/2);cx.lineTo(wx1,(wy0+wy1)/2);cx.stroke();
+  cx.fillStyle='#8a6150';cx.fillRect(wx0-fw*1.5,wy1+fw*0.4,wx1-wx0+fw*3,fw*1.4);
+  // Pflanze auf dem Sims, wippt im Takt
+  {const px=wx0+fw*3+u*0.05,py=wy1+fw*0.4,sw=Math.sin(L.ph*Math.PI)*0.08*(run?1:0.2);cx.fillStyle='#c0704f';cx.beginPath();cx.moveTo(px-u*0.035,py-u*0.06);cx.lineTo(px+u*0.035,py-u*0.06);cx.lineTo(px+u*0.026,py);cx.lineTo(px-u*0.026,py);cx.fill();
+    for(let i=0;i<7;i++){const a=-Math.PI/2+(i-3)*0.32+sw*(1+Math.abs(i-3)*0.3),l=u*(0.07+0.035*Math.sin(i*1.7+1));cx.save();cx.translate(px,py-u*0.06);cx.rotate(a+Math.PI/2);cx.fillStyle=i%2?'#5f9e6e':'#4d8a5c';cx.beginPath();cx.ellipse(0,-l/2,u*0.014,l/2,0,0,7);cx.fill();cx.restore()}}
+  // Bass: warmer Schein am Boden
+  if(vB>0.02){g=cx.createRadialGradient(W*0.5,H,0,W*0.5,H,W*0.6);g.addColorStop(0,`rgba(255,140,90,${0.22*vB})`);g.addColorStop(1,'rgba(255,140,90,0)');cx.fillStyle=g;cx.fillRect(0,deskY,W,H-deskY)}
+  // Schreibtisch
+  cx.fillStyle='#4e3328';cx.fillRect(0,deskY,W,H-deskY);cx.fillStyle='#6d4836';cx.fillRect(0,deskY,W,Math.max(3*d,u*0.012));
+  {const dt0=deskY+u*0.06,dh=Math.min(H-dt0-u*0.04,u*0.16);if(!nar&&dh>u*0.05){cx.strokeStyle='rgba(30,18,16,.45)';cx.lineWidth=Math.max(d,u*0.004);
+    for(const [x0,x1] of [[0.08,0.42],[0.58,0.92]]){cx.strokeRect(W*x0,dt0,W*(x1-x0),dh);cx.fillStyle='#b98a5a';cx.fillRect(W*(x0+x1)/2-u*0.03,dt0+dh*0.45,u*0.06,Math.max(2*d,u*0.008))}}}
+  // Bücherstapel neben dem Plattenspieler
+  {const bx=nar?W*0.03:W*0.06,cols=['#7d5a8c','#5f8f8a','#c2775a','#a88b5f'];let y=deskY;for(let i=0;i<4;i++){const h=u*(0.018+0.006*(i%2)),w=u*(0.12-0.012*i);y-=h;cx.fillStyle=cols[i];cx.fillRect(bx+(i%2)*u*0.008,y,w,h);cx.fillStyle='rgba(255,240,220,.25)';cx.fillRect(bx+(i%2)*u*0.008+w*0.08,y+h*0.35,w*0.5,Math.max(d,h*0.15))}}
+  // Lampe: atmet mit Kick und Beat
+  const lX=nar?W*0.84:W*0.8,glow=Math.min(1,0.55+0.3*kE+0.15*S.pulse),shX=lX-u*0.08,shY=deskY-u*0.3;
+  g=cx.createRadialGradient(shX,shY+u*0.03,0,shX,shY+u*0.03,u*0.55);g.addColorStop(0,`rgba(255,200,130,${0.32*glow})`);g.addColorStop(1,'rgba(255,200,130,0)');cx.fillStyle=g;cx.beginPath();
+  cx.moveTo(shX-u*0.05,shY+u*0.03);cx.lineTo(shX+u*0.05,shY+u*0.03);cx.lineTo(shX+u*0.3,deskY+u*0.02);cx.lineTo(shX-u*0.3,deskY+u*0.02);cx.fill();
+  cx.strokeStyle='#3b2b2a';cx.lineWidth=u*0.012;cx.lineCap='round';cx.beginPath();cx.moveTo(lX,deskY);cx.lineTo(lX+u*0.02,deskY-u*0.17);cx.lineTo(shX+u*0.02,shY);cx.stroke();
+  cx.fillStyle='#3b2b2a';cx.beginPath();cx.ellipse(lX,deskY,u*0.05,u*0.012,0,0,7);cx.fill();
+  cx.fillStyle='#e9a46a';cx.beginPath();cx.moveTo(shX-u*0.03,shY-u*0.035);cx.lineTo(shX+u*0.03,shY-u*0.035);cx.lineTo(shX+u*0.055,shY+u*0.03);cx.lineTo(shX-u*0.055,shY+u*0.03);cx.fill();
+  cx.fillStyle=`rgba(255,236,190,${0.6+0.4*glow})`;cx.beginPath();cx.ellipse(shX,shY+u*0.03,u*0.04,u*0.008,0,0,7);cx.fill();
+  // Hi-Hat: Staubkörnchen im Lichtkegel
+  L.motes=L.motes.filter(m=>(m.l-=dt*0.35)>0);L.motes.forEach(m=>{m.x+=m.vx*dt;m.y+=m.vy*dt;const x=shX+(m.x-0.5)*u*0.5*(0.3+m.y),y=shY+u*0.05+m.y*(deskY-shY-u*0.05);
+    cx.fillStyle=`rgba(255,240,200,${0.8*m.l})`;cx.beginPath();cx.arc(x,y,m.s*d,0,7);cx.fill()});
+  // Tasse mit Dampf
+  {const mx=lX-u*0.22,my=deskY,mw=u*0.05,mh=u*0.06;cx.fillStyle='#d9c2a3';cx.fillRect(mx-mw/2,my-mh,mw,mh);cx.strokeStyle='#d9c2a3';cx.lineWidth=u*0.008;cx.beginPath();cx.arc(mx+mw/2,my-mh/2,mh*0.22,-1.3,1.3);cx.stroke();
+    if(Math.random()<dt*3)L.steam.push({o:Math.random()*6,l:1});L.steam=L.steam.filter(s=>(s.l-=dt*0.4)>0);cx.lineWidth=u*0.006;
+    L.steam.forEach(s=>{const y0=my-mh-(1-s.l)*u*0.16;cx.strokeStyle=`rgba(255,240,225,${0.22*s.l})`;cx.beginPath();for(let i=0;i<6;i++){const y=y0-i*u*0.012,x=mx+Math.sin(s.o+i*0.9+ts*0.002)*u*0.012;i?cx.lineTo(x,y):cx.moveTo(x,y)}cx.stroke()})}
+  // Plattenspieler: eine Umdrehung pro Takt
+  const tX=nar?W*0.32:W*0.3,tw=u*(nar?0.42:0.34),th=u*0.07,tY=deskY-th;
+  cx.fillStyle='#2e2230';cx.fillRect(tX-tw/2,tY,tw,th);cx.fillStyle='#3d2e3f';cx.fillRect(tX-tw/2,tY,tw,th*0.25);
+  const rX=tX-tw*0.1,rY=tY+th*0.12,rx=tw*0.36,ry=rx*0.28,ang=L.ph*Math.PI/2;
+  cx.fillStyle='#151018';cx.beginPath();cx.ellipse(rX,rY,rx,ry,0,0,7);cx.fill();cx.strokeStyle='rgba(255,255,255,.07)';cx.lineWidth=d;
+  for(let i=1;i<6;i++){cx.beginPath();cx.ellipse(rX,rY,rx*(0.4+i*0.11),ry*(0.4+i*0.11),0,0,7);cx.stroke()}
+  cx.strokeStyle='rgba(255,255,255,.22)';cx.lineWidth=1.5*d;cx.beginPath();cx.ellipse(rX,rY,rx*0.85,ry*0.85,0,ang,ang+0.6);cx.stroke();
+  const lc=FX.noteCol||'#ff8f6b';cx.fillStyle=lc;cx.beginPath();cx.ellipse(rX,rY,rx*0.3,ry*0.3,0,0,7);cx.fill();cx.fillStyle='#151018';cx.beginPath();cx.arc(rX+Math.cos(ang)*rx*0.18,rY+Math.sin(ang)*ry*0.18,1.6*d,0,7);cx.fill();
+  cx.strokeStyle='#cfc2b8';cx.lineWidth=u*0.006;cx.beginPath();cx.moveTo(tX+tw*0.42,tY+th*0.1);cx.lineTo(tX+tw*0.36,tY-th*0.25);cx.lineTo(rX+rx*0.55,rY-ry*0.1);cx.stroke();
+  // Melodie/Stimme: Noten steigen auf
+  if(run&&vV>0.3&&Math.random()<dt*(1+vV*4)&&L.notes.length<30)L.notes.push({x:rX+(Math.random()-0.5)*rx,y:rY-ry,vy:u*(0.05+Math.random()*0.05),l:1,c:FX.noteCol||'#b69cff',ch:Math.random()<0.5?'♪':'♫',ph:Math.random()*6});
+  cx.textAlign='center';L.notes=L.notes.filter(q=>(q.l-=dt*0.28)>0);L.notes.forEach(q=>{q.y-=q.vy*dt;cx.globalAlpha=Math.min(1,q.l*1.4);cx.fillStyle=q.c;cx.font=`${Math.round(u*0.045)}px serif`;cx.fillText(q.ch,q.x+Math.sin(ts*0.002+q.ph)*u*0.02,q.y)});cx.globalAlpha=1;
+  // Lautsprecher: Membran pumpt mit Bass und Kick
+  {const sX=nar?W*0.62:W*0.56,sw=u*0.11,sh=u*0.16,sY=deskY-sh;cx.fillStyle='#382838';cx.fillRect(sX-sw/2,sY,sw,sh);const cr=sw*0.3*(1+0.1*vB+0.08*kE);
+    cx.fillStyle='#1c141c';cx.beginPath();cx.arc(sX,sY+sh*0.62,cr,0,7);cx.fill();cx.fillStyle='#4a3a4a';cx.beginPath();cx.arc(sX,sY+sh*0.62,cr*0.38,0,7);cx.fill();
+    cx.fillStyle='#1c141c';cx.beginPath();cx.arc(sX,sY+sh*0.22,sw*0.12,0,7);cx.fill()}
+  // Wecker mit Tempo
+  {const cX2=nar?(wx0+wx1)/2+u*0.1:Math.min(W-u*0.07,lX+u*0.16),cY2=nar?wy1+fw*0.4-u*0.025:deskY-u*0.025;cx.font=`700 ${Math.round(u*0.026)}px Manrope,sans-serif`;const tw2=cx.measureText(Math.round(bpm)+' bpm').width/2+u*0.015;cx.fillStyle='#2b2030';cx.fillRect(cX2-tw2,cY2-u*0.025,tw2*2,u*0.05);cx.fillStyle='#ff8f6b';
+    cx.fillText(Math.round(bpm)+' bpm',cX2,cY2+u*0.009)}
+  cx.textAlign='left';
+  // Drop: warmer Lichtschimmer
+  if(FX.drop>0.02){cx.fillStyle=`rgba(255,170,150,${FX.drop*0.12})`;cx.fillRect(0,0,W,H)}
+  // Lo-Fi-Look: Körnung, warmer Ton, Vignette
+  // Körnung und Vignette als ein vorberechnetes Bild (eine Kopie pro Frame), leicht versetzt, damit das Korn flimmert
+  if(!L.ov||L.ov.width!==W+24||L.ov.height!==H+24){const o=L.ov=document.createElement('canvas');o.width=W+24;o.height=H+24;const og=o.getContext('2d');
+    og.globalAlpha=0.05;og.fillStyle=og.createPattern(L.grain,'repeat');og.fillRect(0,0,o.width,o.height);og.globalAlpha=1;
+    const vg=og.createRadialGradient(o.width/2,o.height/2,u*0.35,o.width/2,o.height/2,Math.max(W,H)*0.75);vg.addColorStop(0,'rgba(255,170,120,.05)');vg.addColorStop(0.45,'rgba(10,5,15,.1)');vg.addColorStop(1,'rgba(10,5,15,.55)');og.fillStyle=vg;og.fillRect(0,0,o.width,o.height)}
+  cx.drawImage(L.ov,-Math.floor(Math.random()*24),-Math.floor(Math.random()*24));
 }
 function drawHero(dt,ts){
   const W=cv.width,H=cv.height,d=window.devicePixelRatio||1,an=S.an;cx.clearRect(0,0,W,H);
   // beat glow
   if(S.pulse>0.01){const g=cx.createRadialGradient(W/2,H*0.6,0,W/2,H*0.6,Math.max(W,H)*0.7);g.addColorStop(0,`rgba(255,106,77,${0.22*S.pulse})`);g.addColorStop(1,'rgba(255,106,77,0)');cx.fillStyle=g;cx.fillRect(0,0,W,H)}
   if(!an)return;an.getFloatFrequencyData(S.fd);an.getFloatTimeDomainData(S.td);
-  const n=S.fd.length,sr=S.ctx.sampleRate,NB=S.mode==='ring'||S.mode==='stage'?72:S.mode==='fest'?24:Math.max(32,Math.min(128,Math.floor(W/d/9))),vals=new Float32Array(NB);
+  const n=S.fd.length,sr=S.ctx.sampleRate,NB=S.mode==='lofi'?24:Math.max(32,Math.min(128,Math.floor(W/d/9))),vals=new Float32Array(NB);
   for(let i=0;i<NB;i++){const f0=fLo*(fHi/fLo)**(i/NB),f1=fLo*(fHi/fLo)**((i+1)/NB);let a=Math.floor(binOf(f0,n,sr)),b=Math.max(a+1,Math.ceil(binOf(f1,n,sr))),m=-200;for(let k=a;k<b&&k<n;k++)if(S.fd[k]>m)m=S.fd[k];vals[i]=Math.max(0,Math.min(1,(m+95)/80))}
   if(!S.caps||S.caps.length!==NB)S.caps=new Float32Array(NB);
   for(let i=0;i<NB;i++)S.caps[i]=Math.max(vals[i],S.caps[i]-dt*0.35);
-  if(S.mode==='stage')drawStage(W,H,d,dt,n,sr,ts,vals,NB);
+  // gemeinsames Abklingen der Effekte (auch die Lampen-Steuerung liest FX.strobe)
+  EL.forEach((el,e)=>FX.env[e]*=Math.exp(-dt*(el.dec||4)));FX.drop*=Math.exp(-dt*0.5);FX.strobe*=Math.exp(-dt*22);FX.kick*=Math.exp(-dt*6);FX.flash*=Math.exp(-dt*9);
+  FX.rings=FX.rings.filter(q=>(q.r+=dt*0.9,q.a-=dt*1.3)>0);FX.parts=FX.parts.filter(p=>(p.l-=dt*p.dc)>0);
+  if(S.mode==='lofi')drawLofi(W,H,d,dt,n,sr,ts,vals,NB);
   else if(S.mode==='ens')drawEns(W,H,d,dt,n,sr,ts);
   else if(S.mode==='tunnel')drawTunnel(W,H,d,dt,n,sr,ts);
-  else if(S.mode==='fest')drawFest(W,H,d,dt,n,sr,ts,vals,NB);
-  else if(S.mode==='bars'){
+  else{
     const base=H*0.8,top=H*0.1,bw=W/NB,gap=Math.max(1,bw*0.22),boost=1+S.pulse*0.05;
     for(let i=0;i<NB;i++){const h=vals[i]**1.4*(base-top)*boost,x=i*bw+gap/2,col=freqColor(i/NB);
       const fc=fLo*(fHi/fLo)**((i+0.5)/NB),de=S.R&&S.R.main>=0?EL[S.R.main]:null,hl=de&&de.b.some(q=>fc>=q[0]&&fc<=q[1]);
@@ -986,18 +1006,6 @@ function drawHero(dt,ts){
       cx.fillStyle='#f4edf8';cx.fillRect(x,base-S.caps[i]**1.4*(base-top)*boost-3*d,bw-gap,2*d)}
     cx.fillStyle='rgba(169,150,184,.9)';cx.font=`${12*d}px Manrope,sans-serif`;cx.textAlign='center';
     for(const f of [50,100,200,500,1000,2000,5000,10000]){const x=Math.log(f/fLo)/Math.log(fHi/fLo)*W;cx.fillText(f>=1000?f/1000+'k':f,x,H-12*d)}
-  }else if(S.mode==='ring'){
-    const R=Math.min(W,H)*0.2*(1+S.pulse*0.08),L=Math.min(W,H)*0.27,cX=W/2,cY=H/2;cx.lineCap='round';cx.lineWidth=Math.max(2,(2*Math.PI*R/(NB*2))*0.55);
-    for(let s=-1;s<=1;s+=2)for(let i=0;i<NB;i++){const a=-Math.PI/2+s*(i+0.5)/NB*Math.PI,v=vals[i]**1.3;cx.strokeStyle=freqColor(i/NB);cx.beginPath();cx.moveTo(cX+Math.cos(a)*R,cY+Math.sin(a)*R);cx.lineTo(cX+Math.cos(a)*(R+6*d+v*L),cY+Math.sin(a)*(R+6*d+v*L));cx.stroke()}
-    cx.beginPath();const m=512,st=Math.floor(S.td.length/m);for(let i=0;i<=m;i++){const a=i/m*2*Math.PI-Math.PI/2,r=R*0.8+S.td[(i%m)*st]*R*0.35*Math.sin(Math.PI*(i%m)/m);i?cx.lineTo(cX+Math.cos(a)*r,cY+Math.sin(a)*r):cx.moveTo(cX+Math.cos(a)*r,cY+Math.sin(a)*r)}
-    cx.strokeStyle='rgba(255,226,166,.85)';cx.lineWidth=1.5*d;cx.stroke();
-    cx.fillStyle=`rgba(255,106,77,${0.15+S.pulse*0.5})`;cx.beginPath();cx.arc(cX,cY,R*0.55*(1+S.pulse*0.15),0,7);cx.fill();
-  }else{
-    // stable oscilloscope: trigger on rising zero crossing
-    const td=S.td;let s0=0;for(let i=1;i<td.length/2;i++)if(td[i-1]<0&&td[i]>=0){s0=i;break}
-    const span=Math.min(td.length-s0,2048),mid=H/2;cx.lineWidth=2*d;cx.strokeStyle='#b69cff';cx.shadowColor='#b69cff';cx.shadowBlur=12*d;cx.beginPath();
-    for(let i=0;i<span;i++){const x=i/span*W,y=mid-td[s0+i]*H*0.42;i?cx.lineTo(x,y):cx.moveTo(x,y)}cx.stroke();cx.shadowBlur=0;
-    cx.fillStyle='rgba(169,150,184,.9)';cx.font=`${12*d}px Manrope,sans-serif`;cx.fillText(`${(span/sr*1000).toFixed(0)} ms Fenster`,12*d,H-12*d);
   }
   // live numbers
   let num=0,den=0;for(let k=1;k<n;k++){const m=10**(S.fd[k]/20);num+=m*k*sr/2/n;den+=m}
@@ -1119,7 +1127,7 @@ document.addEventListener('keydown',e=>{if(e.target.matches('input,select'))retu
   if(e.code==='Space'){e.preventDefault();if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();S.playing?pause():play()}else if(e.key==='ArrowRight')seek(now()+5);else if(e.key==='ArrowLeft')seek(now()-5);
   else if((e.key==='t'||e.key==='T')&&!e.ctrlKey&&!e.metaKey)stemToggle(!ST.on);
   else if(e.shiftKey&&/^Digit[1-4]$/.test(e.code)){const b=document.querySelector(`[data-solo="${+e.code.slice(5)-1}"]`);if(b)b.click()}
-  else if('1234567'.includes(e.key)&&e.key.length===1)setMode(['fest','stage','ens','tunnel','bars','ring','scope'][+e.key-1])});
+  else if('1234'.includes(e.key)&&e.key.length===1)setMode(['ens','tunnel','bars','lofi'][+e.key-1])});
 ['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();document.body.classList.add('drag')}));
 ['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();if(t==='drop'||!e.relatedTarget)document.body.classList.remove('drag')}));
 document.addEventListener('drop',e=>openFile(e.dataTransfer.files[0]));
